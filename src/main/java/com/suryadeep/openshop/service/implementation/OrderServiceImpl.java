@@ -4,6 +4,7 @@ import com.suryadeep.openshop.dto.request.OrderRequest;
 import com.suryadeep.openshop.dto.response.OrderResponse;
 import com.suryadeep.openshop.entity.*;
 import com.suryadeep.openshop.entity.enums.OrderStatus;
+import com.suryadeep.openshop.entity.enums.PaymentStatus;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import com.suryadeep.openshop.mapper.OrderMapper;
 import com.suryadeep.openshop.repository.CartRepository;
@@ -210,6 +211,10 @@ public class OrderServiceImpl implements OrderService {
         if (newStatus == OrderStatus.CANCELLED) {
             restoreStock(order);
         }
+        if ((newStatus == OrderStatus.CANCELLED || newStatus == OrderStatus.REFUNDED)
+                && order.getPaymentStatus() == PaymentStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+        }
         order.setStatus(newStatus);
         orderRepository.save(order);
 
@@ -239,6 +244,9 @@ public class OrderServiceImpl implements OrderService {
 
         restoreStock(order);
         order.setStatus(OrderStatus.CANCELLED);
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+        }
         orderRepository.save(order);
 
         log.info("Order canceled successfully with ID: {}", orderId);
@@ -246,9 +254,18 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public boolean verifyPayment(String paymentRefNo) {
-        log.info("Verifying payment with reference number: {}", paymentRefNo);
-        return paymentRefNo != null && paymentRefNo.toUpperCase().startsWith("TXN");
+    @CacheEvict(value = "orders", allEntries = true)
+    public boolean verifyPayment(Long orderId, String paymentRefNo) {
+        log.info("Verifying payment for order ID: {} with reference number: {}", orderId, paymentRefNo);
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        boolean matches = paymentRefNo != null && order.getPaymentRefNo() != null
+                && order.getPaymentRefNo().equalsIgnoreCase(paymentRefNo);
+        if (matches) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+            orderRepository.save(order);
+        }
+        return matches;
     }
 
     @Override

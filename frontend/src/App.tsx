@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { StoreLayout } from '@/components/layout/StoreLayout'
 import { AdminLayout } from '@/components/admin/AdminLayout'
@@ -71,8 +71,17 @@ function PageLoader() {
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { token, loading } = useAuth()
+  const location = useLocation()
   if (loading) return null
-  if (!token) return <Navigate to="/login" replace />
+  if (!token) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location.pathname + location.search }}
+        replace
+      />
+    )
+  }
   return <>{children}</>
 }
 

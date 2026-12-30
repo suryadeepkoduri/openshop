@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -40,8 +41,8 @@ public class AdminCategoryController {
     })
     @PostMapping("")
     public ResponseEntity<CategoryResponse> addCategory(
-        @Parameter(description = "Category details", required = true) 
-        @RequestBody CategoryRequest categoryRequest) {
+        @Parameter(description = "Category details", required = true)
+        @Valid @RequestBody CategoryRequest categoryRequest) {
         log.info("Adding new category: {}", categoryRequest.getName());
         return new ResponseEntity<>(categoryService.createCategory(categoryRequest), HttpStatus.CREATED);
     }
@@ -62,8 +63,8 @@ public class AdminCategoryController {
     })
     @PutMapping("/{categoryId}")
     public ResponseEntity<CategoryResponse> updateCategory(
-        @Parameter(description = "Updated category details", required = true) 
-        @RequestBody CategoryRequest categoryRequest, 
+        @Parameter(description = "Updated category details", required = true)
+        @Valid @RequestBody CategoryRequest categoryRequest, 
         @Parameter(description = "ID of the category to update", required = true) 
         @PathVariable Long categoryId) {
         log.info("Updating category with ID: {}", categoryId);

@@ -67,7 +67,7 @@ public class AdminOrderController {
         @Parameter(description = "Payment ID to verify", required = true) 
         @PathVariable String paymentId) {
         log.info("Verifying payment for order ID: {} with payment ID: {}", orderId, paymentId);
-        boolean verified = orderService.verifyPayment(paymentId);
+        boolean verified = orderService.verifyPayment(orderId, paymentId);
         return ResponseEntity.ok(java.util.Map.of("orderId", orderId, "paymentId", paymentId, "verified", verified));
     }
 

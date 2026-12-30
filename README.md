@@ -28,6 +28,7 @@ The backend reads its configuration from environment variables. Copy `.env.examp
 - `JWT_SECRET_KEY` (Base64-encoded, at least 32 bytes)
 - `JWT_EXPIRATION_TIME` (milliseconds)
 - `ALLOWED_ORIGINS` (comma-separated frontend origins)
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` (optional: seeds an initial admin account on startup if the email does not exist)
 
 ### Backend
 

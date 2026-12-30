@@ -23,7 +23,11 @@ public interface OrderMapper {
 
     @AfterMapping
     default void setEnumStrings(@MappingTarget OrderResponse response, Order order) {
-        response.setOrderStatus(order.getStatus().name());
-        response.setPaymentStatus(order.getPaymentStatus().name());
+        if (order.getStatus() != null) {
+            response.setOrderStatus(order.getStatus().name());
+        }
+        if (order.getPaymentStatus() != null) {
+            response.setPaymentStatus(order.getPaymentStatus().name());
+        }
     }
 }

@@ -18,6 +18,7 @@ public interface EntityMapper {
     Product toProductEntity(ProductRequest request);
 
     @Mapping(target = "categoryName", source = "category.name")
+    @Mapping(target = "categoryId", source = "category.id")
     ProductResponse toProductResponse(Product product);
 
     List<ProductResponse> toProductResponseList(List<Product> products);

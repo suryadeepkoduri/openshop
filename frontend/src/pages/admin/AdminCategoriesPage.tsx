@@ -51,13 +51,10 @@ export function AdminCategoriesPage() {
 
   const productCountByCategory = new Map<number, number>()
   for (const product of productsQuery.data ?? []) {
-    const category = categoriesQuery.data?.content.find(
-      (c) => c.name === product.categoryName,
-    )
-    if (category) {
+    if (product.categoryId != null) {
       productCountByCategory.set(
-        category.id,
-        (productCountByCategory.get(category.id) ?? 0) + 1,
+        product.categoryId,
+        (productCountByCategory.get(product.categoryId) ?? 0) + 1,
       )
     }
   }

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ContentDisposition;
@@ -43,8 +44,8 @@ public class OrderController {
     })
     @PostMapping("")
     public ResponseEntity<Object> createOrder(
-        @Parameter(description = "Order details", required = true) 
-        @RequestBody OrderRequest orderRequest){
+        @Parameter(description = "Order details", required = true)
+        @Valid @RequestBody OrderRequest orderRequest){
         log.info("Creating new order for user with shipping address ID: {}", orderRequest.getShippingAddressId());
         return ResponseEntity.ok(orderService.createOrder(orderRequest));
     }

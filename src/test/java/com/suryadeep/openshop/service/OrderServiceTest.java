@@ -68,7 +68,7 @@
             cartItem.setVariant(variant); // Ensure the variant is not null
             cartItem.setQuantity(1); // Set quantity for the cart item
 
-            cart.setCartItems(Collections.singletonList(cartItem)); // Add cart item to cart
+            cart.setCartItems(new java.util.ArrayList<>(Collections.singletonList(cartItem))); // Add cart item to cart
             user.setCart(cart); // Assign the cart to the user
 
             OrderRequest orderRequest = new OrderRequest();
@@ -140,7 +140,11 @@
             cart.setCartItems(Collections.singletonList(cartItem));
             user.setCart(cart);
 
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
             OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
 
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
 
@@ -237,4 +241,85 @@
             assertNotNull(invoice);
             assertTrue(new String(invoice).contains("ORD-12345"));
         }
-    }
+    
+        @Test
+        void testCreateOrderDecrementsStockAndRejectsInsufficientStock() {
+            User user = new User();
+            Cart cart = new Cart();
+            Variant variant = new Variant();
+            variant.setId(5L);
+            variant.setName("Large");
+            variant.setPrice(BigDecimal.valueOf(100));
+            variant.setStock(2);
+            CartItem cartItem = new CartItem();
+            cartItem.setVariant(variant);
+            cartItem.setQuantity(1);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(cartItem)));
+            user.setCart(cart);
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
+            OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
+            orderRequest.setPaymentMethod("CARD");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+            when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(orderMapper.toResponse(any(Order.class))).thenReturn(new OrderResponse());
+
+            orderService.createOrder(orderRequest);
+
+            assertEquals(1, variant.getStock());
+            verify(variantRepository, times(1)).save(variant);
+
+            CartItem tooMany = new CartItem();
+            tooMany.setVariant(variant);
+            tooMany.setQuantity(5);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(tooMany)));
+            assertThrows(IllegalStateException.class, () -> orderService.createOrder(orderRequest));
+        }
+
+        @Test
+        void testUpdateOrderStatusRejectsInvalidTransition() {
+            Order order = new Order();
+            order.setStatus(OrderStatus.SHIPPED);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(IllegalStateException.class,
+                    () -> orderService.updateOrderStatus(1L, OrderStatus.PENDING));
+        }
+
+        @Test
+        void testCancelOrderRestoresStock() {
+            User user = new User();
+            user.setId(1L);
+            Variant variant = new Variant();
+            variant.setStock(4);
+            OrderItem item = new OrderItem();
+            item.setVariant(variant);
+            item.setQuantity(2);
+            Order order = new Order();
+            order.setUser(user);
+            order.setStatus(OrderStatus.CONFIRMED);
+            order.setOrderItems(List.of(item));
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            orderService.cancelOrder(1L);
+
+            assertEquals(6, variant.getStock());
+            verify(variantRepository, times(1)).save(variant);
+        }
+
+        @Test
+        void testVerifyPaymentMatchesOrderReference() {
+            Order order = new Order();
+            order.setPaymentRefNo("txnORD-123");
+            order.setPaymentStatus(com.suryadeep.openshop.entity.enums.PaymentStatus.PENDING);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            org.junit.jupiter.api.Assertions.assertTrue(orderService.verifyPayment(1L, "txnORD-123"));
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    com.suryadeep.openshop.entity.enums.PaymentStatus.PAID, order.getPaymentStatus());
+            org.junit.jupiter.api.Assertions.assertFalse(orderService.verifyPayment(1L, "txnWRONG"));
+        }
+}

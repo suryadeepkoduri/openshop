@@ -128,15 +128,7 @@ export function AdminProductsPage() {
     setForm({
       name: product.name,
       description: product.description ?? '',
-      categoryId: categoriesQuery.data?.content.find(
-        (c) => c.name === product.categoryName,
-      )?.id
-        ? String(
-            categoriesQuery.data.content.find(
-              (c) => c.name === product.categoryName,
-            )!.id,
-          )
-        : '',
+      categoryId: product.categoryId != null ? String(product.categoryId) : '',
       enabled: product.enabled,
       variants:
         product.variants?.map((v) => ({

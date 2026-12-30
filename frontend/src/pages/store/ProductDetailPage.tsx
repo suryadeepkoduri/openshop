@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Minus, Plus, ShoppingCart } from 'lucide-react'
 import { fetchProduct } from '@/services/api'
@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 export function ProductDetailPage() {
   const { productId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { token } = useAuth()
   const { addToCart } = useCart()
   const [variantId, setVariantId] = useState<number | undefined>(undefined)
@@ -36,7 +37,7 @@ export function ProductDetailPage() {
     if (!selectedVariant) return
     if (!token) {
       toast.info('Please sign in to add items to your cart')
-      navigate('/login')
+      navigate('/login', { state: { from: location.pathname } })
       return
     }
     addToCart({ variantId: selectedVariant.id, quantity })

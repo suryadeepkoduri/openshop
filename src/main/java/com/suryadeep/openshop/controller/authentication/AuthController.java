@@ -5,7 +5,6 @@ import com.suryadeep.openshop.dto.request.UserRegisterRequest;
 import com.suryadeep.openshop.dto.response.LoginResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.entity.User;
-import com.suryadeep.openshop.exception.EmailAlreadyExistsException;
 import com.suryadeep.openshop.security.CustomUserDetails;
 import com.suryadeep.openshop.service.AuthenticationService;
 import com.suryadeep.openshop.service.JwtService;
@@ -59,16 +58,9 @@ public class AuthController {
         @Parameter(description = "User registration details", required = true) 
         @Valid @RequestBody UserRegisterRequest registerRequest) {
         log.info("Received registration request for email: {}", registerRequest.getEmail());
-        try {
-            User registerUser = authenticationService.registerUser(registerRequest);
-            log.info("User successfully registered with email: {}", registerRequest.getEmail());
-            return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.fromUser(registerUser));
-        } catch (EmailAlreadyExistsException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Unexpected error during user registration for email: {}", registerRequest.getEmail(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("An unexpected error occurred");
-        }
+        User registerUser = authenticationService.registerUser(registerRequest);
+        log.info("User successfully registered with email: {}", registerRequest.getEmail());
+        return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.fromUser(registerUser));
     }
 
     @Operation(
@@ -88,26 +80,21 @@ public class AuthController {
         @Parameter(description = "Login credentials", required = true) 
         @Valid @RequestBody LoginRequest loginRequest) throws Exception {
         log.info("Login attempt for user: {}", loginRequest.getEmail());
-        try {
-            // AuthenticationManager handles UserNotFound, BadCredentials automatically
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(
-                            loginRequest.getEmail(),
-                            loginRequest.getPassword()
-                    )
-            );
+        // AuthenticationManager handles UserNotFound, BadCredentials automatically
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        loginRequest.getEmail(),
+                        loginRequest.getPassword()
+                )
+        );
 
-            // If authentication is successful, SecurityContext is updated
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
-            String jwtToken = jwtService.generateToken(userDetails);
+        // If authentication is successful, SecurityContext is updated
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        String jwtToken = jwtService.generateToken(userDetails);
 
-            log.info("User successfully authenticated: {}", loginRequest.getEmail());
-            return ResponseEntity.ok(new LoginResponse(jwtToken));
-        } catch (Exception e) {
-            log.warn("Authentication failed for user: {}", loginRequest.getEmail(), e);
-            throw e; // Re-throw to let Spring Security handle the response
-        }
+        log.info("User successfully authenticated: {}", loginRequest.getEmail());
+        return ResponseEntity.ok(new LoginResponse(jwtToken));
     }
 
 

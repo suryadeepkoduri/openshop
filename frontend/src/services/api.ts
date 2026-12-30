@@ -11,7 +11,7 @@ import type {
   Order,
   OrderRequest,
   User,
-  UserRegisterRequest,
+  UpdateProfileRequest,
 } from '@/types'
 
 const PRODUCT_LIST_SIZE = 60
@@ -90,7 +90,7 @@ export async function fetchProfile(): Promise<User> {
   return res.data
 }
 
-export async function updateProfile(body: UserRegisterRequest): Promise<User> {
+export async function updateProfile(body: UpdateProfileRequest): Promise<User> {
   const res = await api.put<User>('/api/users/me', body)
   return res.data
 }

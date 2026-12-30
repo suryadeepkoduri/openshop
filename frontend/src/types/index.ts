@@ -29,6 +29,7 @@ export interface Product {
   description: string
   imageUrls: string[] | null
   enabled: boolean
+  categoryId: number | null
   categoryName: string
   variants: Variant[]
 }
@@ -101,6 +102,10 @@ export interface UserRegisterRequest {
   username: string
   email: string
   password: string
+}
+
+export interface UpdateProfileRequest {
+  username: string
 }
 
 export interface CartItemRequest {

@@ -65,8 +65,6 @@ export function ProfilePage() {
     mutationFn: () =>
       updateProfile({
         username: profileForm.username,
-        email: profileForm.email,
-        password: 'unchanged-password',
       }),
     onSuccess: async () => {
       await refreshProfile()
