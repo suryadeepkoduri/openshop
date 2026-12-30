@@ -6,7 +6,6 @@ import com.suryadeep.openshop.entity.*;
 import com.suryadeep.openshop.entity.enums.OrderStatus;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import com.suryadeep.openshop.mapper.OrderMapper;
-import com.suryadeep.openshop.repository.AddressRepository;
 import com.suryadeep.openshop.repository.CartRepository;
 import com.suryadeep.openshop.repository.OrderRepository;
 import com.suryadeep.openshop.service.OrderService;
@@ -15,17 +14,15 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 @AllArgsConstructor
@@ -33,25 +30,31 @@ import java.util.stream.Collectors;
 @Transactional
 public class OrderServiceImpl implements OrderService {
 
-    private final UserService userService; 
+    private final UserService userService;
     private final CartRepository cartRepository;
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
-    private final AddressRepository addressRepository;
 
     private static final String ORDER_NOT_FOUND_MSG = "Order with ID %s not found";
 
     @Override
-    @CacheEvict(value = "orders", key = "'user_' + #root.target.getCurrentUserId()")
+    @CacheEvict(value = "orders", allEntries = true)
     public OrderResponse createOrder(OrderRequest orderRequest) {
         log.info("Creating order for user with shipping address ID: {}", orderRequest.getShippingAddressId());
 
         User user = userService.getCurrentAuthenticatedUser();
         Cart cart = user.getCart();
-        if (cart == null || cart.getCartItems().isEmpty()) {
+        if (cart == null || cart.getCartItems() == null || cart.getCartItems().isEmpty()) {
             log.error("Cart is empty. Cannot create an order.");
             throw new IllegalStateException("Cart is empty. Cannot create an order.");
         }
+
+        Address shippingAddress = user.getAddresses().stream()
+                .filter(address -> address.getId() != null
+                        && address.getId().equals(orderRequest.getShippingAddressId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        String.format("Address with ID %s not found", orderRequest.getShippingAddressId())));
 
         Order order = new Order();
         order.setUser(user);
@@ -84,12 +87,9 @@ public class OrderServiceImpl implements OrderService {
         order.setTaxAmount(taxAmount);
         order.setShippingPrice(shippingPrice);
         order.setTotalPrice(totalItemPrice[0].add(taxAmount).add(shippingPrice));
-        Address shippingAddress = addressRepository.findById(orderRequest.getShippingAddressId())
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("Address with ID %s not found", orderRequest.getShippingAddressId())));
         order.setShippingAddress(shippingAddress);
 
         Order savedOrder = orderRepository.save(order);
-        cart.setCartItems(new ArrayList<>(cart.getCartItems()));
         cart.getCartItems().clear();
         cartRepository.save(cart);
 
@@ -98,11 +98,13 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Cacheable(value = "orders", key = "#orderId")
+    @Cacheable(value = "orders", key = "'user_' + #root.target.getCurrentUserId() + '_order_' + #orderId")
     public OrderResponse getOrder(Long orderId) {
         log.info("Fetching order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format(String.format(ORDER_NOT_FOUND_MSG, orderId))));
+                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        assertOrderOwner(order, currentUser, "access");
         return orderMapper.toResponse(order);
     }
 
@@ -158,56 +160,31 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "orders", key = "#orderId"),
-        @CacheEvict(value = "orders", key = "'user_' + #root.target.getUserIdFromOrder(#orderId)"),
-        @CacheEvict(value = "orders", key = "'all_page_0_size_10'")
-        // We evict the status-specific caches in the method body
-    })
+    @CacheEvict(value = "orders", allEntries = true)
     public OrderResponse updateOrderStatus(Long orderId, OrderStatus newStatus) {
         log.info("Updating order status for order ID: {} to {}", orderId, newStatus);
+        if (newStatus == null) {
+            throw new IllegalArgumentException("Order status must not be null");
+        }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
-        if (!OrderStatus.contains(String.valueOf(newStatus))) {
-            log.error("Invalid order status: {}", newStatus);
-            throw new IllegalArgumentException("Invalid order status: " + newStatus);
-        }
-
-        // Store old status for cache eviction
-        OrderStatus oldStatus = order.getStatus();
 
         order.setStatus(newStatus);
         orderRepository.save(order);
-
-        // Evict cache for old status if different from new status
-        if (oldStatus != null && !oldStatus.equals(newStatus)) {
-            log.debug("Order status changed from {} to {}. Evicting old status cache.", oldStatus, newStatus);
-            evictStatusCaches(oldStatus);
-
-            // Also evict user's status-specific order cache
-            Long userId = order.getUser().getId();
-            evictUserStatusCaches(userId, oldStatus);
-
-            // Evict cache for new status
-            evictStatusCaches(newStatus);
-            evictUserStatusCaches(userId, newStatus);
-        }
 
         log.info("Order status updated successfully for order ID: {}", orderId);
         return orderMapper.toResponse(order);
     }
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "orders", key = "#orderId"),
-        @CacheEvict(value = "orders", key = "'user_' + #root.target.getUserIdFromOrder(#orderId)"),
-        @CacheEvict(value = "orders", key = "'all_page_0_size_10'")
-        // We evict the status-specific caches in the method body
-    })
+    @CacheEvict(value = "orders", allEntries = true)
     public String cancelOrder(Long orderId) {
         log.info("Cancelling order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with ID: " + orderId));
+        assertOrderOwner(order, currentUser, "cancel");
+
         if (OrderStatus.CANCELLED.equals(order.getStatus())) {
             log.warn("Order is already canceled.");
             throw new IllegalStateException("Order is already canceled.");
@@ -217,25 +194,8 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Order is already shipped. Cannot cancel.");
         }
 
-        // Store old status for cache eviction
-        OrderStatus oldStatus = order.getStatus();
-
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
-
-        // Evict cache for old status
-        if (oldStatus != null && !oldStatus.equals(OrderStatus.CANCELLED)) {
-            log.debug("Order status changed from {} to CANCELLED. Evicting old status cache.", oldStatus);
-            evictStatusCaches(oldStatus);
-
-            // Also evict user's status-specific order cache
-            Long userId = order.getUser().getId();
-            evictUserStatusCaches(userId, oldStatus);
-
-            // Evict cache for CANCELLED status
-            evictStatusCaches(OrderStatus.CANCELLED);
-            evictUserStatusCaches(userId, OrderStatus.CANCELLED);
-        }
 
         log.info("Order canceled successfully with ID: {}", orderId);
         return "Order canceled successfully!";
@@ -248,65 +208,33 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Cacheable(value = "orders", key = "'invoice_' + #orderId")
+    @Cacheable(value = "orders", key = "'user_' + #root.target.getCurrentUserId() + '_invoice_' + #orderId")
     public byte[] downloadInvoice(Long orderId) {
         log.info("Downloading invoice for order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        assertOrderOwner(order, currentUser, "access");
         String invoiceText = "Invoice for Order #: " + order.getOrderNumber() + "\n"
-                           + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
+                + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
         return invoiceText.getBytes();
+    }
+
+    private void assertOrderOwner(Order order, User user, String action) {
+        if (order.getUser() == null || user == null || user.getId() == null
+                || !user.getId().equals(order.getUser().getId())) {
+            throw new AccessDeniedException("You are not allowed to " + action + " this order");
+        }
     }
 
     /**
      * Helper method to get the ID of the currently authenticated user.
      * Used for cache key generation.
-     * 
+     *
      * @return the ID of the currently authenticated user
      */
     public Long getCurrentUserId() {
         User user = userService.getCurrentAuthenticatedUser();
         return user.getId();
-    }
-
-    /**
-     * Helper method to get the user ID from an order.
-     * Used for cache key generation.
-     * 
-     * @param orderId the ID of the order
-     * @return the ID of the user who placed the order
-     */
-    public Long getUserIdFromOrder(Long orderId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
-        return order.getUser().getId();
-    }
-
-    /**
-     * Helper method to evict caches related to a specific order status.
-     * This is used when an order's status changes.
-     * 
-     * @param status the order status whose caches should be evicted
-     */
-    @CacheEvict(value = "orders", key = "'status_' + #status + '_page_0_size_10'")
-    public void evictStatusCaches(OrderStatus status) {
-        log.debug("Evicting caches for order status: {}", status);
-        // This method is annotated with @CacheEvict to evict the basic status cache for the first page
-
-        // In a real-world scenario, you might want to be more sophisticated about which pages to evict
-        // For example, you could evict caches for multiple page sizes and page numbers
-    }
-
-    /**
-     * Helper method to evict user-specific caches related to a specific order status.
-     * This is used when an order's status changes.
-     * 
-     * @param userId the ID of the user whose status-specific caches should be evicted
-     * @param status the order status whose caches should be evicted
-     */
-    @CacheEvict(value = "orders", key = "'user_' + #userId + '_status_' + #status")
-    public void evictUserStatusCaches(Long userId, OrderStatus status) {
-        log.debug("Evicting user-specific caches for user ID: {} and order status: {}", userId, status);
-        // This method is annotated with @CacheEvict to evict the user's status-specific order cache
     }
 }

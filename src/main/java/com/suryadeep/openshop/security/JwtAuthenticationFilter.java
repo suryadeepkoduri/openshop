@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,7 +20,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 
@@ -30,7 +30,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
-    private final HandlerExceptionResolver handlerExceptionResolver;
 
     @Override
     protected void doFilterInternal(
@@ -63,22 +62,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     );
                     authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authenticationToken);
-                    log.info("JWT token validated and authentication set for user: {}", userEmail);
+                    log.debug("JWT token validated and authentication set for user: {}", userEmail);
 
                     MdcUtil.put("userId", userEmail);
                 }
             }
             filterChain.doFilter(request, response);
         } catch (ExpiredJwtException e) {
-            log.error("JWT token expired", e);
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.getWriter().write("Token Expired");
-            response.getWriter().flush();
-            response.getWriter().close();
+            log.debug("JWT token expired: {}", e.getMessage());
+            writeUnauthorized(response, "Token expired");
+        } catch (Exception e) {
+            log.debug("Invalid JWT token: {}", e.getMessage());
+            writeUnauthorized(response, "Invalid token");
         }
-        catch (Exception e) {
-            log.error("An error occurred while processing the JWT token", e);
-            handlerExceptionResolver.resolveException(request, response, null, e);
-        }
+    }
+
+    private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"message\":\"" + message + "\"}");
+        response.getWriter().flush();
     }
 }

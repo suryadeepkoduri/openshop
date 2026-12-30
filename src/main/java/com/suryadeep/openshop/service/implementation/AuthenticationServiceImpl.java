@@ -6,7 +6,6 @@ import com.suryadeep.openshop.entity.Role;
 import com.suryadeep.openshop.entity.User;
 import com.suryadeep.openshop.exception.EmailAlreadyExistsException;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
-import com.suryadeep.openshop.repository.CartRepository;
 import com.suryadeep.openshop.repository.RoleRepository;
 import com.suryadeep.openshop.repository.UserRepository;
 import com.suryadeep.openshop.service.AuthenticationService;

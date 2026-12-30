@@ -22,6 +22,7 @@ public interface EntityMapper {
     List<ProductResponse> toProductResponseList(List<Product> products);
 
     // ===================== Variant =====================
+    @Mapping(target = "id", ignore = true)
     @Mapping(target = "stock", source = "stockQuantity")
     Variant toVariantEntity(VariantRequest request);
 

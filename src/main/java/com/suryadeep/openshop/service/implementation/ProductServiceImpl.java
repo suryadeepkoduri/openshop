@@ -1,6 +1,7 @@
 package com.suryadeep.openshop.service.implementation;
 
 import com.suryadeep.openshop.dto.request.ProductRequest;
+import com.suryadeep.openshop.dto.request.VariantRequest;
 import com.suryadeep.openshop.dto.response.ProductResponse;
 import com.suryadeep.openshop.entity.Category;
 import com.suryadeep.openshop.entity.Product;
@@ -11,18 +12,19 @@ import com.suryadeep.openshop.mapper.EntityMapper;
 import com.suryadeep.openshop.repository.CategoryRepository;
 import com.suryadeep.openshop.repository.ProductRepository;
 import com.suryadeep.openshop.service.ProductService;
-import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @AllArgsConstructor
@@ -34,18 +36,17 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryRepository categoryRepository;
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "products", key = "'allProducts'"),
-        @CacheEvict(value = "products", key = "'category_' + #productRequest.categoryId", condition = "#productRequest.categoryId != null")
-    })
-    public ProductResponse addProduct(ProductRequest productRequest)  {
+    @Transactional
+    @CacheEvict(value = "products", allEntries = true)
+    public ProductResponse addProduct(ProductRequest productRequest) {
         log.info("Adding new product: {}", productRequest.getName());
 
         Product product = entityMapper.toProductEntity(productRequest);
 
         try {
             Category category = categoryRepository.findById(productRequest.getCategoryId())
-                    .orElseThrow(() -> new CategoryNotFoundException(String.format("Category with ID %s not found", productRequest.getCategoryId())));
+                    .orElseThrow(() -> new CategoryNotFoundException(
+                            String.format("Category with ID %s not found", productRequest.getCategoryId())));
             product.setCategory(category);
             log.debug("Associated product with category ID: {}", category.getId());
 
@@ -54,7 +55,7 @@ public class ProductServiceImpl implements ProductService {
                         .map(entityMapper::toVariantEntity)
                         .toList();
                 variants.forEach(variant -> variant.setProduct(product));
-                product.setVariants(variants);
+                product.setVariants(new ArrayList<>(variants));
                 log.debug("Added {} variants to product", variants.size());
             }
 
@@ -71,13 +72,8 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "products", key = "#id"),
-        @CacheEvict(value = "products", key = "'allProducts'"),
-        @CacheEvict(value = "products", key = "'category_' + #productRequest.categoryId", condition = "#productRequest.categoryId != null"),
-        @CacheEvict(value = "products", key = "'page_' + 0 + '_size_' + 10"),
-        @CacheEvict(value = "products", key = "'category_' + #productRequest.categoryId + '_page_' + 0 + '_size_' + 10", condition = "#productRequest.categoryId != null")
-    })
+    @Transactional
+    @CacheEvict(value = "products", allEntries = true)
     public ProductResponse updateProduct(ProductRequest productRequest, Long id) {
         log.info("Updating product with ID: {}", id);
 
@@ -86,37 +82,21 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(ProductNotFoundException::new);
             log.debug("Found existing product: {}", existingProduct.getName());
 
-            // Store old category ID for cache eviction if category changes
-            Long oldCategoryId = existingProduct.getCategory() != null ? existingProduct.getCategory().getId() : null;
-
             existingProduct.setName(productRequest.getName());
             existingProduct.setDescription(productRequest.getDescription());
             log.debug("Updated basic product information");
 
             Category category = categoryRepository.findById(productRequest.getCategoryId())
-                    .orElseThrow(() -> new RuntimeException("Category not found"));
+                    .orElseThrow(() -> new CategoryNotFoundException(
+                            String.format("Category with ID %s not found", productRequest.getCategoryId())));
             existingProduct.setCategory(category);
             log.debug("Updated product category to ID: {}", category.getId());
 
             if (productRequest.getVariants() != null) {
-                List<Variant> variants = productRequest.getVariants().stream()
-                        .map(entityMapper::toVariantEntity)
-                        .toList();
-                variants.forEach(variant -> variant.setProduct(existingProduct));
-                existingProduct.getVariants().clear(); // clear old variants
-                existingProduct.getVariants().addAll(variants);
-                log.debug("Updated product variants. New count: {}", variants.size());
+                updateVariants(existingProduct, productRequest.getVariants());
             }
 
             Product updatedProduct = productRepository.save(existingProduct);
-
-            // If category changed, evict old category cache as well
-            if (oldCategoryId != null && !oldCategoryId.equals(productRequest.getCategoryId())) {
-                log.debug("Category changed from {} to {}. Evicting old category cache.", 
-                          oldCategoryId, productRequest.getCategoryId());
-                evictOldCategoryCaches(oldCategoryId);
-            }
-
             log.info("Successfully updated product with ID: {}", updatedProduct.getId());
             return entityMapper.toProductResponse(updatedProduct);
         } catch (ProductNotFoundException e) {
@@ -128,6 +108,40 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    /**
+     * Updates variants in place when an id is supplied, adds new variants, and removes
+     * variants that are no longer present. Orphan removal deletes removed variants.
+     */
+    private void updateVariants(Product product, List<VariantRequest> variantRequests) {
+        List<Variant> variants = product.getVariants();
+        if (variants == null) {
+            variants = new ArrayList<>();
+            product.setVariants(variants);
+        }
+
+        Map<Long, Variant> existingById = new LinkedHashMap<>();
+        for (Variant variant : variants) {
+            if (variant.getId() != null) {
+                existingById.put(variant.getId(), variant);
+            }
+        }
+
+        for (VariantRequest request : variantRequests) {
+            Variant variant = request.getId() != null ? existingById.remove(request.getId()) : null;
+            if (variant == null) {
+                variant = new Variant();
+                variant.setProduct(product);
+                variants.add(variant);
+            }
+            variant.setName(request.getName());
+            variant.setPrice(request.getPrice());
+            variant.setStock(request.getStockQuantity());
+        }
+
+        if (!existingById.isEmpty()) {
+            variants.removeAll(existingById.values());
+        }
+    }
 
     @Override
     @Cacheable(value = "products", key = "#productId")
@@ -146,13 +160,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
-    @Caching(evict = {
-        @CacheEvict(value = "products", key = "#productId"),
-        @CacheEvict(value = "products", key = "'allProducts'"),
-        @CacheEvict(value = "products", key = "'page_' + 0 + '_size_' + 10")
-        // We can't directly evict the category cache here because we need the category ID
-        // which we'll handle in the method body
-    })
+    @CacheEvict(value = "products", allEntries = true)
     public void deleteProduct(Long productId) {
         log.info("Deleting product with ID: {}", productId);
         try {
@@ -160,17 +168,7 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(ProductNotFoundException::new);
             log.debug("Found product to delete: {}", product.getName());
 
-            // Get category ID before deleting for potential cache eviction
-            Long categoryId = product.getCategory() != null ? product.getCategory().getId() : null;
-
             productRepository.delete(product);
-
-            // Evict category cache if needed
-            if (categoryId != null) {
-                log.debug("Product was in category ID: {}. Evicting category cache.", categoryId);
-                evictOldCategoryCaches(categoryId);
-            }
-
             log.info("Successfully deleted product with ID: {}", productId);
         } catch (ProductNotFoundException e) {
             log.error("Failed to delete product. Product with ID {} not found", productId);
@@ -181,36 +179,13 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
-    /**
-     * Helper method to evict caches related to a specific category.
-     * This is used when a product changes category or is deleted.
-     * 
-     * @param categoryId the ID of the category whose caches should be evicted
-     */
-    @CacheEvict(value = "products", key = "'category_' + #categoryId")
-    public void evictOldCategoryCaches(Long categoryId) {
-        log.debug("Evicting caches for category ID: {}", categoryId);
-        // This method is annotated with @CacheEvict to evict the basic category cache
-
-        // Manually evict paginated category caches for the first few pages
-        // In a real-world scenario, you might want to be more sophisticated about which pages to evict
-        for (int page = 0; page < 5; page++) {
-            for (int size : new int[]{10, 20, 50}) {
-                String cacheKey = "'category_' + " + categoryId + " + '_page_' + " + page + " + '_size_' + " + size;
-                log.debug("Evicting cache with key: {}", cacheKey);
-                // Note: In a real implementation, you would use a CacheManager to evict these caches
-                // This is a placeholder for the actual implementation
-            }
-        }
-    }
-
     @Override
     @Cacheable(value = "products", key = "'allProducts'")
     public List<ProductResponse> getAllProducts() {
         log.debug("Retrieving all products");
         List<Product> products = productRepository.findAll();
         List<ProductResponse> productResponses = new ArrayList<>();
-        for(Product p : products){
+        for (Product p : products) {
             productResponses.add(entityMapper.toProductResponse(p));
         }
         log.debug("Retrieved {} products", products.size());
@@ -219,13 +194,13 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Cacheable(value = "products", key = "'page_' + #page + '_size_' + #size")
-    public Page<ProductResponse> findAllPaginated(int page,int size) {
+    public Page<ProductResponse> findAllPaginated(int page, int size) {
         log.debug("Retrieving paginated products - page: {}, size: {}", page, size);
-        Page<ProductResponse> productResponses = productRepository.findAll(PageRequest.of(page,size))
+        Page<ProductResponse> productResponses = productRepository.findAll(PageRequest.of(page, size))
                 .map(entityMapper::toProductResponse);
-        log.debug("Retrieved {} products (page {} of {})", 
-                productResponses.getNumberOfElements(), 
-                productResponses.getNumber() + 1, 
+        log.debug("Retrieved {} products (page {} of {})",
+                productResponses.getNumberOfElements(),
+                productResponses.getNumber() + 1,
                 productResponses.getTotalPages());
         return productResponses;
     }
@@ -236,7 +211,7 @@ public class ProductServiceImpl implements ProductService {
         log.debug("Retrieving products for category ID: {}", categoryId);
         List<Product> products = productRepository.findAllByCategoryId(categoryId);
         List<ProductResponse> productResponses = new ArrayList<>();
-        for(Product p : products){
+        for (Product p : products) {
             productResponses.add(entityMapper.toProductResponse(p));
         }
         log.debug("Retrieved {} products for category ID: {}", products.size(), categoryId);
@@ -249,10 +224,10 @@ public class ProductServiceImpl implements ProductService {
         log.debug("Retrieving paginated products for category ID: {} - page: {}, size: {}", categoryId, page, size);
         Page<ProductResponse> productResponses = productRepository.findAllByCategoryId(categoryId, PageRequest.of(page, size))
                 .map(entityMapper::toProductResponse);
-        log.debug("Retrieved {} products for category ID: {} (page {} of {})", 
-                productResponses.getNumberOfElements(), 
+        log.debug("Retrieved {} products for category ID: {} (page {} of {})",
+                productResponses.getNumberOfElements(),
                 categoryId,
-                productResponses.getNumber() + 1, 
+                productResponses.getNumber() + 1,
                 productResponses.getTotalPages());
         return productResponses;
     }

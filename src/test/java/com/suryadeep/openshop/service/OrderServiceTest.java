@@ -73,8 +73,9 @@
             orderRequest.setOrderNotes("Please deliver between 5-6 PM");
 
             Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
-            when(addressRepository.findById(1L)).thenReturn(Optional.of(address));
             when(orderRepository.save(any(Order.class))).thenReturn(new Order());
             when(orderMapper.toResponse(any(Order.class))).thenReturn(new OrderResponse());
 
@@ -102,10 +103,9 @@
             orderRequest.setShippingAddressId(999L); // Invalid ID
 
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
-            when(addressRepository.findById(999L)).thenReturn(Optional.empty());
 
             assertThrows(ResourceNotFoundException.class, () -> orderService.createOrder(orderRequest));
-            verify(addressRepository, times(1)).findById(anyLong());
+            verify(userService, times(1)).getCurrentAuthenticatedUser();
         }
 
         @Test
@@ -159,7 +159,11 @@
 
         @Test
         void testGetOrder() {
+            User user = new User();
+            user.setId(1L);
             Order order = new Order();
+            order.setUser(user);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
             when(orderMapper.toResponse(order)).thenReturn(new OrderResponse());
 
@@ -169,12 +173,28 @@
         }
 
         @Test
+        void testGetOrderAccessDeniedForOtherUser() {
+            User owner = new User();
+            owner.setId(1L);
+            User otherUser = new User();
+            otherUser.setId(2L);
+            Order order = new Order();
+            order.setUser(owner);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(otherUser);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> orderService.getOrder(1L));
+        }
+
+        @Test
         void testCancelOrder() {
             Order order = new Order();
             User user = new User();
             user.setId(1L);
             order.setUser(user);
             order.setStatus(OrderStatus.PENDING);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
 
             String result = orderService.cancelOrder(1L);
@@ -198,10 +218,14 @@
 
         @Test
         void testDownloadInvoice() {
+            User user = new User();
+            user.setId(1L);
             Order order = new Order();
+            order.setUser(user);
             order.setOrderNumber("ORD-12345");
             order.setTotalPrice(BigDecimal.valueOf(1000));
             order.setCurrencyCode("INR");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
 
             byte[] invoice = orderService.downloadInvoice(1L);

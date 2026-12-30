@@ -10,9 +10,7 @@ import com.suryadeep.openshop.service.CategoryService;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -47,7 +45,7 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
-    @CacheEvict(value = "categories", key = "'allCategories'")
+    @CacheEvict(value = "categories", allEntries = true)
     public CategoryResponse createCategory(CategoryRequest categoryRequest) {
         log.info("Creating new category: {}", categoryRequest.getName());
         Category category = entityMapper.toCategoryEntity(categoryRequest);
@@ -57,12 +55,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
-    @Caching(
-        evict = {
-            @CacheEvict(value = "categories", key = "#categoryId"),
-            @CacheEvict(value = "categories", key = "'allCategories'")
-        }
-    )
+    @CacheEvict(value = "categories", allEntries = true)
     public CategoryResponse updateCategory(CategoryRequest categoryRequest, Long categoryId) throws CategoryNotFoundException {
         log.info("Updating category with ID: {}", categoryId);
         Category existingCategory = categoryRepository.findById(categoryId)
@@ -75,12 +68,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
-    @Caching(
-        evict = {
-            @CacheEvict(value = "categories", key = "#id"),
-            @CacheEvict(value = "categories", key = "'allCategories'")
-        }
-    )
+    @CacheEvict(value = "categories", allEntries = true)
     public void deleteCategoryById(Long id) throws CategoryNotFoundException {
         log.info("Deleting category with ID: {}", id);
         Category category = categoryRepository.findById(id)
