@@ -48,6 +48,7 @@ interface ProductForm {
   description: string
   categoryId: string
   enabled: boolean
+  imageUrls: string
   variants: VariantRequest[]
 }
 
@@ -58,6 +59,7 @@ const emptyForm: ProductForm = {
   description: '',
   categoryId: '',
   enabled: true,
+  imageUrls: '',
   variants: [{ ...emptyVariant }],
 }
 
@@ -81,6 +83,12 @@ export function AdminProductsPage() {
     queryClient.invalidateQueries({ queryKey: ['all-products'] })
   }
 
+  const imageUrls = () =>
+    form.imageUrls
+      .split('\n')
+      .map((url) => url.trim())
+      .filter(Boolean)
+
   const saveMutation = useMutation({
     mutationFn: () =>
       editing
@@ -89,6 +97,7 @@ export function AdminProductsPage() {
             description: form.description,
             categoryId: form.categoryId ? Number(form.categoryId) : undefined,
             enabled: form.enabled,
+            imageUrls: imageUrls(),
             variants: form.variants,
           })
         : createProduct({
@@ -96,6 +105,7 @@ export function AdminProductsPage() {
             description: form.description,
             categoryId: form.categoryId ? Number(form.categoryId) : undefined,
             enabled: form.enabled,
+            imageUrls: imageUrls(),
             variants: form.variants,
           }),
     onSuccess: () => {
@@ -130,6 +140,7 @@ export function AdminProductsPage() {
       description: product.description ?? '',
       categoryId: product.categoryId != null ? String(product.categoryId) : '',
       enabled: product.enabled,
+      imageUrls: (product.imageUrls ?? []).join('\n'),
       variants:
         product.variants?.map((v) => ({
           id: v.id,
@@ -307,6 +318,22 @@ export function AdminProductsPage() {
                   }
                 />
                 <Label htmlFor="p-enabled">Visible in store</Label>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="p-imageUrls">Image URLs</Label>
+                <Textarea
+                  id="p-imageUrls"
+                  value={form.imageUrls}
+                  onChange={(e) =>
+                    setForm({ ...form, imageUrls: e.target.value })
+                  }
+                  placeholder="https://example.com/image-1.jpg&#10;https://example.com/image-2.jpg"
+                  rows={3}
+                />
+                <p className="text-xs text-muted-foreground">
+                  One image URL per line (up to 10). Leave empty for a
+                  placeholder image.
+                </p>
               </div>
               <div className="space-y-2">
                 <Label>Category</Label>

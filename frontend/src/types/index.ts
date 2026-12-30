@@ -139,6 +139,7 @@ export interface ProductRequest {
   description?: string
   categoryId?: number
   enabled?: boolean
+  imageUrls?: string[]
   variants: VariantRequest[]
 }
 

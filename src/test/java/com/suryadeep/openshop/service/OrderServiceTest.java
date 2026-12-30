@@ -263,6 +263,7 @@
             orderRequest.setShippingAddressId(1L);
             orderRequest.setPaymentMethod("CARD");
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+            when(variantRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(variant));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(new OrderResponse());
 

@@ -19,6 +19,7 @@ public interface EntityMapper {
 
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "categoryId", source = "category.id")
+    @Mapping(target = "imageUrls", expression = "java(product.getImages() == null ? java.util.List.of() : product.getImages().stream().map(image -> image.getImageUrl()).toList())")
     ProductResponse toProductResponse(Product product);
 
     List<ProductResponse> toProductResponseList(List<Product> products);

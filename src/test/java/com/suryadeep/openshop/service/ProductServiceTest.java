@@ -7,6 +7,7 @@ import com.suryadeep.openshop.entity.Product;
 import com.suryadeep.openshop.exception.CategoryNotFoundException;
 import com.suryadeep.openshop.mapper.EntityMapper;
 import com.suryadeep.openshop.repository.CategoryRepository;
+import com.suryadeep.openshop.repository.ImageRepository;
 import com.suryadeep.openshop.repository.ProductRepository;
 import com.suryadeep.openshop.service.implementation.ProductServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,9 @@ class ProductServiceTest {
 
     @Mock
     private CategoryRepository categoryRepository;
+
+    @Mock
+    private ImageRepository imageRepository;
 
     @Mock
     private EntityMapper entityMapper;
@@ -198,5 +202,38 @@ class ProductServiceTest {
 
         assertNotNull(productResponse);
         verify(productRepository, times(1)).findById(productId);
+    }
+
+    @Test
+    void testUpdateProductReplacesImages() {
+        Long productId = 1L;
+        ProductRequest productRequest = new ProductRequest();
+        productRequest.setName("Laptop");
+        productRequest.setCategoryId(1L);
+        productRequest.setImageUrls(List.of("https://example.com/a.jpg"));
+
+        Product existingProduct = new Product();
+        existingProduct.setId(productId);
+
+        Category category = new Category();
+        category.setId(1L);
+
+        com.suryadeep.openshop.entity.Image oldImage = new com.suryadeep.openshop.entity.Image();
+        oldImage.setId(9L);
+        existingProduct.setImages(new java.util.ArrayList<>(List.of(oldImage)));
+
+        when(productRepository.findById(productId)).thenReturn(Optional.of(existingProduct));
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(category));
+        when(imageRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(entityMapper.toProductResponse(any(Product.class))).thenReturn(new ProductResponse());
+
+        productService.updateProduct(productRequest, productId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, existingProduct.getImages().size());
+        org.junit.jupiter.api.Assertions.assertEquals("https://example.com/a.jpg",
+                existingProduct.getImages().get(0).getImageUrl());
+        verify(imageRepository, times(1)).deleteAll(List.of(oldImage));
     }
 }

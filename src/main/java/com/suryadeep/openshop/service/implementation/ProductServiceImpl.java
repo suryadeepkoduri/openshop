@@ -4,12 +4,14 @@ import com.suryadeep.openshop.dto.request.ProductRequest;
 import com.suryadeep.openshop.dto.request.VariantRequest;
 import com.suryadeep.openshop.dto.response.ProductResponse;
 import com.suryadeep.openshop.entity.Category;
+import com.suryadeep.openshop.entity.Image;
 import com.suryadeep.openshop.entity.Product;
 import com.suryadeep.openshop.entity.Variant;
 import com.suryadeep.openshop.exception.CategoryNotFoundException;
 import com.suryadeep.openshop.exception.ProductNotFoundException;
 import com.suryadeep.openshop.mapper.EntityMapper;
 import com.suryadeep.openshop.repository.CategoryRepository;
+import com.suryadeep.openshop.repository.ImageRepository;
 import com.suryadeep.openshop.repository.ProductRepository;
 import com.suryadeep.openshop.service.ProductService;
 import lombok.AllArgsConstructor;
@@ -34,6 +36,7 @@ public class ProductServiceImpl implements ProductService {
     private final EntityMapper entityMapper;
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final ImageRepository imageRepository;
 
     @Override
     @Transactional
@@ -49,6 +52,7 @@ public class ProductServiceImpl implements ProductService {
                             String.format("Category with ID %s not found", productRequest.getCategoryId())));
             product.setCategory(category);
             product.setEnabled(productRequest.getEnabled() == null || productRequest.getEnabled());
+            product.setImages(persistImages(productRequest.getImageUrls()));
             log.debug("Associated product with category ID: {}", category.getId());
 
             if (productRequest.getVariants() != null) {
@@ -100,6 +104,17 @@ public class ProductServiceImpl implements ProductService {
                 updateVariants(existingProduct, productRequest.getVariants());
             }
 
+            if (productRequest.getImageUrls() != null) {
+                List<Image> oldImages = existingProduct.getImages() == null
+                        ? new ArrayList<>()
+                        : new ArrayList<>(existingProduct.getImages());
+                existingProduct.setImages(persistImages(productRequest.getImageUrls()));
+                productRepository.saveAndFlush(existingProduct);
+                if (!oldImages.isEmpty()) {
+                    imageRepository.deleteAll(oldImages);
+                }
+            }
+
             Product updatedProduct = productRepository.save(existingProduct);
             log.info("Successfully updated product with ID: {}", updatedProduct.getId());
             return entityMapper.toProductResponse(updatedProduct);
@@ -110,6 +125,33 @@ public class ProductServiceImpl implements ProductService {
             log.error("Unexpected error while updating product with ID {}: {}", id, e.getMessage(), e);
             throw e;
         }
+    }
+
+    private List<Image> persistImages(List<String> imageUrls) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Image> images = new ArrayList<>();
+        for (String rawUrl : imageUrls) {
+            if (rawUrl == null || rawUrl.isBlank()) {
+                continue;
+            }
+            String url = rawUrl.trim();
+            if (url.length() > 1000) {
+                throw new IllegalArgumentException("Image URL must be at most 1000 characters");
+            }
+            if (!(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/"))) {
+                throw new IllegalArgumentException("Image URL must start with http://, https:// or /");
+            }
+            Image image = new Image();
+            image.setImageUrl(url);
+            image.setName(url.substring(url.lastIndexOf('/') + 1));
+            images.add(image);
+        }
+        if (images.size() > 10) {
+            throw new IllegalArgumentException("A product can have at most 10 images");
+        }
+        return new ArrayList<>(imageRepository.saveAll(images));
     }
 
     /**

@@ -1,12 +1,11 @@
 package com.suryadeep.openshop.dto.request;
 
-
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -19,10 +18,8 @@ public class ProductRequest {
     private Boolean enabled;
     @NotNull(message = "Category ID is required")
     private Long categoryId;
-    private List<MultipartFile> images;
+    @Size(max = 10, message = "A product can have at most 10 images")
+    private List<String> imageUrls;
     @Valid
     private List<VariantRequest> variants;
-
 }
-
-// name, description,category,variants

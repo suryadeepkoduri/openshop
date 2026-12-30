@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -80,19 +81,19 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentMethod(orderRequest.getPaymentMethod());
         order.setOrderNotes(orderRequest.getOrderNotes());
 
-        final BigDecimal[] totalItemPrice = {BigDecimal.ZERO};
-        order.setOrderItems(cart.getCartItems().stream().map(cartItem -> {
-            OrderItem orderItem = new OrderItem();
-            orderItem.setOrder(order);
-            orderItem.setVariant(cartItem.getVariant());
-            orderItem.setQuantity(cartItem.getQuantity());
-
-            if (cartItem.getVariant() == null) {
+        List<OrderItem> orderItems = new ArrayList<>();
+        BigDecimal totalItemPrice = BigDecimal.ZERO;
+        for (CartItem cartItem : cart.getCartItems()) {
+            Variant cartVariant = cartItem.getVariant();
+            if (cartVariant == null) {
                 log.error("Cart item variant is missing. Cannot proceed with order creation.");
                 throw new IllegalStateException("Cart item variant is missing. Cannot proceed with order creation.");
             }
-
-            Variant variant = cartItem.getVariant();
+            Variant variant = lockVariant(cartVariant);
+            if (variant.getProduct() != null && !variant.getProduct().isEnabled()) {
+                throw new IllegalStateException(
+                        String.format("Variant %s is no longer available", variant.getName()));
+            }
             if (variant.getStock() != null) {
                 if (variant.getStock() < cartItem.getQuantity()) {
                     throw new IllegalStateException(
@@ -103,19 +104,23 @@ public class OrderServiceImpl implements OrderService {
             }
 
             BigDecimal itemPrice = variant.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            OrderItem orderItem = new OrderItem();
+            orderItem.setOrder(order);
+            orderItem.setVariant(variant);
+            orderItem.setQuantity(cartItem.getQuantity());
             orderItem.setPrice(itemPrice);
+            orderItems.add(orderItem);
+            totalItemPrice = totalItemPrice.add(itemPrice);
+        }
+        order.setOrderItems(orderItems);
 
-            totalItemPrice[0] = totalItemPrice[0].add(itemPrice);
-            return orderItem;
-        }).toList());
-
-        BigDecimal taxAmount = totalItemPrice[0].multiply(BigDecimal.valueOf(0.05));
+        BigDecimal taxAmount = totalItemPrice.multiply(BigDecimal.valueOf(0.05));
         BigDecimal shippingPrice = BigDecimal.valueOf(150);
 
-        order.setTotalItemPrice(totalItemPrice[0]);
+        order.setTotalItemPrice(totalItemPrice);
         order.setTaxAmount(taxAmount);
         order.setShippingPrice(shippingPrice);
-        order.setTotalPrice(totalItemPrice[0].add(taxAmount).add(shippingPrice));
+        order.setTotalPrice(totalItemPrice.add(taxAmount).add(shippingPrice));
         order.setShippingAddress(shippingAddress);
 
         Order savedOrder = orderRepository.save(order);
@@ -281,13 +286,26 @@ public class OrderServiceImpl implements OrderService {
         return invoiceText.getBytes();
     }
 
+    private Variant lockVariant(Variant variant) {
+        if (variant.getId() == null) {
+            return variant;
+        }
+        return variantRepository.findByIdForUpdate(variant.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        String.format("Variant with ID %s not found", variant.getId())));
+    }
+
     private void restoreStock(Order order) {
         if (order.getOrderItems() == null) {
             return;
         }
         for (OrderItem item : order.getOrderItems()) {
-            Variant variant = item.getVariant();
-            if (variant != null && variant.getStock() != null) {
+            Variant itemVariant = item.getVariant();
+            if (itemVariant == null) {
+                continue;
+            }
+            Variant variant = lockVariant(itemVariant);
+            if (variant.getStock() != null) {
                 variant.setStock(variant.getStock() + item.getQuantity());
                 variantRepository.save(variant);
             }
