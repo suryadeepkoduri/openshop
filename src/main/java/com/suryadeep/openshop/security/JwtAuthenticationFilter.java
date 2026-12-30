@@ -67,14 +67,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     MdcUtil.put("userId", userEmail);
                 }
             }
-            filterChain.doFilter(request, response);
         } catch (ExpiredJwtException e) {
             log.debug("JWT token expired: {}", e.getMessage());
             writeUnauthorized(response, "Token expired");
+            return;
         } catch (Exception e) {
             log.debug("Invalid JWT token: {}", e.getMessage());
             writeUnauthorized(response, "Invalid token");
+            return;
         }
+
+        filterChain.doFilter(request, response);
     }
 
     private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {

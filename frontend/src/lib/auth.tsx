@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import axios from 'axios'
 import { api, TOKEN_KEY } from '@/lib/api'
 import type { User, UserRegisterRequest } from '@/types'
 
@@ -30,7 +31,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       setUser(me.data)
       setIsAdmin((me.data.roles ?? []).includes('ADMIN'))
-    } catch {
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        localStorage.removeItem(TOKEN_KEY)
+        setToken(null)
+      }
       setUser(null)
       setIsAdmin(false)
     }

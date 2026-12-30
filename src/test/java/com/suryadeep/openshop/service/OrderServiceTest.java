@@ -323,4 +323,37 @@
                     com.suryadeep.openshop.entity.enums.PaymentStatus.PAID, order.getPaymentStatus());
             org.junit.jupiter.api.Assertions.assertFalse(orderService.verifyPayment(1L, "txnWRONG"));
         }
+
+        @Test
+        void testVerifyPaymentRejectsCancelledOrder() {
+            Order order = new Order();
+            order.setStatus(OrderStatus.CANCELLED);
+            order.setPaymentRefNo("txn123");
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(IllegalStateException.class, () -> orderService.verifyPayment(1L, "txn123"));
+            verify(orderRepository, never()).save(order);
+        }
+
+        @Test
+        void testCreateOrderRejectsNonPositiveQuantity() {
+            User user = new User();
+            Cart cart = new Cart();
+            Variant variant = new Variant();
+            variant.setPrice(BigDecimal.TEN);
+            CartItem item = new CartItem();
+            item.setVariant(variant);
+            item.setQuantity(0);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(item)));
+            user.setCart(cart);
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
+            OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
+            orderRequest.setPaymentMethod("CARD");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+
+            assertThrows(IllegalStateException.class, () -> orderService.createOrder(orderRequest));
+        }
 }

@@ -7,12 +7,12 @@ import com.suryadeep.openshop.exception.CategoryNotFoundException;
 import com.suryadeep.openshop.mapper.EntityMapper;
 import com.suryadeep.openshop.repository.CategoryRepository;
 import com.suryadeep.openshop.service.CategoryService;
+import com.suryadeep.openshop.util.PaginationUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +27,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final EntityMapper entityMapper;
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "categories", key = "'allCategories'")
     public List<CategoryResponse> getAllCategories() {
         log.info("Fetching all categories");
@@ -36,6 +37,7 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "categories", key = "#id")
     public CategoryResponse getCategoryById(Long id) throws CategoryNotFoundException {
         log.info("Fetching category with ID: {}", id);
@@ -45,6 +47,7 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
+    @Transactional
     @CacheEvict(value = "categories", allEntries = true)
     public CategoryResponse createCategory(CategoryRequest categoryRequest) {
         log.info("Creating new category: {}", categoryRequest.getName());
@@ -77,10 +80,11 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "categories", key = "'page_' + #page + '_size_' + #size")
     public Page<CategoryResponse> findAllPaginated(int page, int size) {
         log.info("Fetching all categories with pagination - page: {}, size: {}", page, size);
-        return categoryRepository.findAll(PageRequest.of(page, size))
+        return categoryRepository.findAll(PaginationUtils.pageRequest(page, size))
                 .map(entityMapper::toCategoryResponse);
     }
 }

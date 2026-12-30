@@ -236,4 +236,11 @@ class ProductServiceTest {
                 existingProduct.getImages().get(0).getImageUrl());
         verify(imageRepository, times(1)).deleteAll(List.of(oldImage));
     }
+
+    @Test
+    void testFindAllPaginatedRejectsInvalidPageSize() {
+        assertThrows(IllegalArgumentException.class, () -> productService.findAllPaginated(0, 1000));
+        assertThrows(IllegalArgumentException.class, () -> productService.findAllPaginated(-1, 10));
+        verifyNoInteractions(productRepository);
+    }
 }

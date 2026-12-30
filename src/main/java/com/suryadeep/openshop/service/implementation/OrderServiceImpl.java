@@ -12,17 +12,18 @@ import com.suryadeep.openshop.repository.OrderRepository;
 import com.suryadeep.openshop.repository.VariantRepository;
 import com.suryadeep.openshop.service.OrderService;
 import com.suryadeep.openshop.service.UserService;
+import com.suryadeep.openshop.util.PaginationUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -89,7 +90,14 @@ public class OrderServiceImpl implements OrderService {
                 log.error("Cart item variant is missing. Cannot proceed with order creation.");
                 throw new IllegalStateException("Cart item variant is missing. Cannot proceed with order creation.");
             }
+            if (cartItem.getQuantity() <= 0) {
+                throw new IllegalStateException("Cart item quantity must be greater than zero");
+            }
             Variant variant = lockVariant(cartVariant);
+            if (variant.getPrice() == null) {
+                throw new IllegalStateException(
+                        String.format("Variant %s has no price configured", variant.getName()));
+            }
             if (variant.getProduct() != null && !variant.getProduct().isEnabled()) {
                 throw new IllegalStateException(
                         String.format("Variant %s is no longer available", variant.getName()));
@@ -183,14 +191,14 @@ public class OrderServiceImpl implements OrderService {
     @Cacheable(value = "orders", key = "'status_' + #status + '_page_' + #page + '_size_' + #size")
     public Page<OrderResponse> getOrdersByStatus(OrderStatus status, int page, int size) {
         log.info("Fetching orders with status: {}, page: {}, and size: {}", status, page, size);
-        return orderRepository.findByStatus(status, Pageable.ofSize(size).withPage(page)).map(orderMapper::toResponse);
+        return orderRepository.findByStatus(status, PaginationUtils.pageRequest(page, size)).map(orderMapper::toResponse);
     }
 
     @Override
     @Cacheable(value = "orders", key = "'all_page_' + #page + '_size_' + #size")
     public Page<OrderResponse> getOrders(int page, int size) {
         log.info("Fetching orders with page: {} and size: {}", page, size);
-        return orderRepository.findAll(Pageable.ofSize(size).withPage(page)).map(orderMapper::toResponse);
+        return orderRepository.findAll(PaginationUtils.pageRequest(page, size)).map(orderMapper::toResponse);
     }
 
     @Override
@@ -264,9 +272,13 @@ public class OrderServiceImpl implements OrderService {
         log.info("Verifying payment for order ID: {} with reference number: {}", orderId, paymentRefNo);
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
+            throw new IllegalStateException(
+                    String.format("Cannot verify payment for %s order", order.getStatus()));
+        }
         boolean matches = paymentRefNo != null && order.getPaymentRefNo() != null
                 && order.getPaymentRefNo().equalsIgnoreCase(paymentRefNo);
-        if (matches) {
+        if (matches && order.getPaymentStatus() != PaymentStatus.PAID) {
             order.setPaymentStatus(PaymentStatus.PAID);
             orderRepository.save(order);
         }
@@ -283,7 +295,7 @@ public class OrderServiceImpl implements OrderService {
         assertOrderOwner(order, currentUser, "access");
         String invoiceText = "Invoice for Order #: " + order.getOrderNumber() + "\n"
                 + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
-        return invoiceText.getBytes();
+        return invoiceText.getBytes(StandardCharsets.UTF_8);
     }
 
     private Variant lockVariant(Variant variant) {

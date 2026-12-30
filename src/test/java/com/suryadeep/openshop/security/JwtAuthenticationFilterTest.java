@@ -22,6 +22,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class JwtAuthenticationFilterTest {
@@ -160,4 +161,22 @@ class JwtAuthenticationFilterTest {
         verifyNoInteractions(filterChain);
     }
 
+
+    @Test
+    void shouldPropagateDownstreamExceptionsInsteadOfReturning401() throws Exception {
+        String token = "validToken";
+        String userEmail = "test@example.com";
+        UserDetails userDetails = new User(userEmail, "password", Collections.emptyList());
+
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
+        when(jwtService.extractUsername(token)).thenReturn(userEmail);
+        when(userDetailsService.loadUserByUsername(userEmail)).thenReturn(userDetails);
+        when(jwtService.isTokenValid(token, userDetails)).thenReturn(true);
+        doThrow(new IllegalStateException("downstream failure"))
+                .when(filterChain).doFilter(request, response);
+
+        assertThrows(IllegalStateException.class,
+                () -> jwtAuthenticationFilter.doFilterInternal(request, response, filterChain));
+        verify(response, never()).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
 }

@@ -69,10 +69,14 @@ public interface EntityMapper {
     @Mapping(target = "lineTotal", expression = "java(cartItem.getVariant() == null || cartItem.getVariant().getPrice() == null ? null : cartItem.getVariant().getPrice().multiply(java.math.BigDecimal.valueOf(cartItem.getQuantity())))")
     CartItemResponse toCartItemResponse(CartItem cartItem);
 
-    @Mapping(target = "cartItems",source = "cartItems")
+    @Mapping(target = "cartItems", source = "cartItems")
     @Mapping(target = "price", expression = "java(cart.getCartItems() == null ? java.math.BigDecimal.ZERO : cart.getCartItems().stream().filter(ci -> ci.getVariant() != null && ci.getVariant().getPrice() != null).map(ci -> ci.getVariant().getPrice().multiply(java.math.BigDecimal.valueOf(ci.getQuantity()))).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add))")
     CartResponse toResponse(Cart cart);
 
     List<CartResponse> toResponseList(List<Cart> carts);
+
+    default List<CartItemResponse> toCartItemResponseList(List<CartItem> cartItems) {
+        return cartItems == null ? List.of() : cartItems.stream().map(this::toCartItemResponse).toList();
+    }
 
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -51,6 +51,15 @@ export function ProfilePage() {
     username: user?.username ?? '',
     email: user?.email ?? '',
   })
+
+  useEffect(() => {
+    if (user) {
+      setProfileForm({
+        username: user.username ?? '',
+        email: user.email ?? '',
+      })
+    }
+  }, [user])
 
   const [addressDialogOpen, setAddressDialogOpen] = useState(false)
   const [editingAddress, setEditingAddress] = useState<Address | null>(null)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -46,6 +46,12 @@ export function CheckoutPage() {
     queryFn: fetchAddresses,
     enabled: !!token,
   })
+
+  useEffect(() => {
+    if (selectedAddressId === null && addressesQuery.data?.length) {
+      setSelectedAddressId(addressesQuery.data[0].id)
+    }
+  }, [addressesQuery.data, selectedAddressId])
 
   const addAddressMutation = useMutation({
     mutationFn: addAddress,

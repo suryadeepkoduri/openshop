@@ -14,12 +14,12 @@ import com.suryadeep.openshop.repository.CategoryRepository;
 import com.suryadeep.openshop.repository.ImageRepository;
 import com.suryadeep.openshop.repository.ProductRepository;
 import com.suryadeep.openshop.service.ProductService;
+import com.suryadeep.openshop.util.PaginationUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -190,6 +190,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "#productId")
     public ProductResponse getProduct(Long productId) {
         log.debug("Retrieving product with ID: {}", productId);
@@ -229,6 +230,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'allProducts'")
     public List<ProductResponse> getAllProducts() {
         log.debug("Retrieving all products");
@@ -242,10 +244,11 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'page_' + #page + '_size_' + #size")
     public Page<ProductResponse> findAllPaginated(int page, int size) {
         log.debug("Retrieving paginated products - page: {}, size: {}", page, size);
-        Page<ProductResponse> productResponses = productRepository.findAllEnabled(PageRequest.of(page, size))
+        Page<ProductResponse> productResponses = productRepository.findAllEnabled(PaginationUtils.pageRequest(page, size))
                 .map(entityMapper::toProductResponse);
         log.debug("Retrieved {} products (page {} of {})",
                 productResponses.getNumberOfElements(),
@@ -255,6 +258,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'category_' + #categoryId")
     public List<ProductResponse> getProductsByCategory(Long categoryId) {
         log.debug("Retrieving products for category ID: {}", categoryId);
@@ -268,10 +272,11 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'category_' + #categoryId + '_page_' + #page + '_size_' + #size")
     public Page<ProductResponse> findByCategoryPaginated(Long categoryId, int page, int size) {
         log.debug("Retrieving paginated products for category ID: {} - page: {}, size: {}", categoryId, page, size);
-        Page<ProductResponse> productResponses = productRepository.findAllEnabledByCategoryId(categoryId, PageRequest.of(page, size))
+        Page<ProductResponse> productResponses = productRepository.findAllEnabledByCategoryId(categoryId, PaginationUtils.pageRequest(page, size))
                 .map(entityMapper::toProductResponse);
         log.debug("Retrieved {} products for category ID: {} (page {} of {})",
                 productResponses.getNumberOfElements(),
@@ -282,10 +287,11 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'admin_page_' + #page + '_size_' + #size")
     public Page<ProductResponse> findAllPaginatedForAdmin(int page, int size) {
         log.debug("Retrieving paginated products for admin - page: {}, size: {}", page, size);
-        return productRepository.findAll(PageRequest.of(page, size))
+        return productRepository.findAll(PaginationUtils.pageRequest(page, size))
                 .map(entityMapper::toProductResponse);
     }
 }

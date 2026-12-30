@@ -65,7 +65,9 @@ public class CartServiceImpl implements CartService {
 
         if (cart.getCartItems() != null && !cart.getCartItems().isEmpty()) {
             Optional<CartItem> existingCartItem = cart.getCartItems().stream()
-                    .filter(item -> item.getVariant().getId().equals(cartItemRequest.getVariantId()))
+                    .filter(item -> item.getVariant() != null
+                            && item.getVariant().getId() != null
+                            && item.getVariant().getId().equals(cartItemRequest.getVariantId()))
                     .findFirst();
 
             if (existingCartItem.isPresent()) {
@@ -111,7 +113,8 @@ public class CartServiceImpl implements CartService {
             throw new IllegalStateException("Cart is empty. Cannot remove item from cart.");
         }
 
-        boolean removed = cart.getCartItems().removeIf(item -> item.getId().equals(cartItemId));
+        boolean removed = cart.getCartItems().removeIf(
+                item -> item.getId() != null && item.getId().equals(cartItemId));
         if (!removed) {
             throw new ResourceNotFoundException("Cart item with ID " + cartItemId + " not found");
         }

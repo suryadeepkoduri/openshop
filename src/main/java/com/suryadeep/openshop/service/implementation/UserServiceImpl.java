@@ -32,6 +32,7 @@ public class UserServiceImpl implements UserService {
     private final EntityMapper entityMapper;
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "users", key = "#root.target.getCurrentAuthenticatedUserEmail()")
     public UserResponse getCurrentUser() {
         User user = getCurrentAuthenticatedUser();
@@ -55,6 +56,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "users", key = "'addresses_' + #root.target.getCurrentAuthenticatedUserEmail()")
     public List<AddressResponse> getAddressess() {
         User user = getCurrentAuthenticatedUser();
