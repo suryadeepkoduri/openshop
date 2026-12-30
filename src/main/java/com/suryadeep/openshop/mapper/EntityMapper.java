@@ -65,6 +65,7 @@ public interface EntityMapper {
     @Mapping(target = "productId", source = "variant.product.id")
     @Mapping(target = "productName", source = "variant.product.name")
     @Mapping(target = "variantName", source = "variant.name")
+    @Mapping(target = "imageUrl", expression = "java(cartItem.getVariant() == null || cartItem.getVariant().getProduct() == null || cartItem.getVariant().getProduct().getImages() == null || cartItem.getVariant().getProduct().getImages().isEmpty() ? null : cartItem.getVariant().getProduct().getImages().get(0).getImageUrl())")
     @Mapping(target = "unitPrice", source = "variant.price")
     @Mapping(target = "lineTotal", expression = "java(cartItem.getVariant() == null || cartItem.getVariant().getPrice() == null ? null : cartItem.getVariant().getPrice().multiply(java.math.BigDecimal.valueOf(cartItem.getQuantity())))")
     CartItemResponse toCartItemResponse(CartItem cartItem);

@@ -12,6 +12,7 @@ public class CartItemResponse {
     Long productId;
     String productName;
     String variantName;
+    String imageUrl;
     BigDecimal unitPrice;
     BigDecimal lineTotal;
 }

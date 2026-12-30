@@ -114,7 +114,7 @@ export function AdminDashboard() {
                   <div>
                     <p className="font-medium">Order #{order.id}</p>
                     <p className="text-xs text-muted-foreground">
-                      {order.items.length} items · Ref {order.paymentRefNo}
+                      {(order.items ?? []).length} items · Ref {order.paymentRefNo}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">

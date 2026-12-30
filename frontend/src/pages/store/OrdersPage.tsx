@@ -67,7 +67,7 @@ export function OrdersPage() {
                   <div className="min-w-32 flex-1">
                     <p className="font-semibold">Order #{order.id}</p>
                     <p className="text-sm text-muted-foreground">
-                      {order.items.length} item{order.items.length === 1 ? '' : 's'} ·{' '}
+                      {(order.items ?? []).length} item{(order.items ?? []).length === 1 ? '' : 's'} ·{' '}
                       {formatDate(order.orderDate)}
                     </p>
                   </div>

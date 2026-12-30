@@ -61,7 +61,7 @@ export function CartPage() {
                     <ProductImage
                       productId={item.productId ?? 0}
                       name={item.productName ?? 'Product'}
-                      imageUrl={undefined}
+                      imageUrl={item.imageUrl ?? undefined}
                       className="size-24 rounded-lg"
                     />
                   </Link>

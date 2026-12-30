@@ -143,7 +143,7 @@ export function AdminOrdersPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        {order.items?.reduce(
+                        {(order.items ?? []).reduce(
                           (sum, i) => sum + i.quantity,
                           0,
                         )}

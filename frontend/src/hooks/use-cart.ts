@@ -17,6 +17,7 @@ export interface EnrichedCartItem {
   productId: number | null
   productName: string | null
   variantName: string | null
+  imageUrl: string | null
   unitPrice: number
   lineTotal: number
 }
@@ -31,13 +32,16 @@ export function useCart() {
     enabled: !!token,
   })
 
-  const items: EnrichedCartItem[] = (cartQuery.data?.cartItems ?? []).map((item) => ({
+  const cart = token ? cartQuery.data : undefined
+
+  const items: EnrichedCartItem[] = (cart?.cartItems ?? []).map((item) => ({
     id: item.id,
     variantId: item.variantId,
     quantity: item.quantity,
     productId: item.productId,
     productName: item.productName,
     variantName: item.variantName,
+    imageUrl: item.imageUrl ?? null,
     unitPrice: Number(item.unitPrice ?? 0),
     lineTotal: Number(item.lineTotal ?? 0),
   }))
@@ -79,7 +83,7 @@ export function useCart() {
   })
 
   return {
-    cart: cartQuery.data,
+    cart,
     items,
     total,
     isLoading: cartQuery.isLoading,

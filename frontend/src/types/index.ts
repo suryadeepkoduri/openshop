@@ -41,6 +41,7 @@ export interface CartItem {
   productId: number | null
   productName: string | null
   variantName: string | null
+  imageUrl?: string | null
   unitPrice: number | null
   lineTotal: number | null
 }

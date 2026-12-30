@@ -115,11 +115,11 @@ export function OrderDetailPage() {
               <CardTitle>Items</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {order.items.map((item) => (
+              {(order.items ?? []).map((item) => (
                 <div key={item.id} className="flex items-center justify-between gap-4">
                   <div>
                     <p className="font-medium">
-                      {item.variant?.name ?? `Variant #${item.variant.id}`}
+                      {item.variant?.name ?? `Variant #${item.variant?.id ?? '?'}`}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       Qty {item.quantity} ×{' '}

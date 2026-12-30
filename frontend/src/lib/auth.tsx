@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import axios from 'axios'
+import { useQueryClient } from '@tanstack/react-query'
 import { api, TOKEN_KEY } from '@/lib/api'
 import type { User, UserRegisterRequest } from '@/types'
 
@@ -17,6 +18,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient()
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem(TOKEN_KEY),
   )
@@ -35,11 +37,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         localStorage.removeItem(TOKEN_KEY)
         setToken(null)
+        queryClient.clear()
       }
       setUser(null)
       setIsAdmin(false)
     }
-  }, [])
+  }, [queryClient])
 
   useEffect(() => {
     if (!token) {
@@ -56,11 +59,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
       })
       const nextToken = res.data.accessToken
+      queryClient.clear()
       localStorage.setItem(TOKEN_KEY, nextToken)
       setToken(nextToken)
       await loadProfile(nextToken)
     },
-    [loadProfile],
+    [loadProfile, queryClient],
   )
 
   const signup = useCallback(async (data: UserRegisterRequest) => {
@@ -72,7 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null)
     setUser(null)
     setIsAdmin(false)
-  }, [])
+    queryClient.clear()
+  }, [queryClient])
 
   const refreshProfile = useCallback(async () => {
     if (token) await loadProfile(token)
