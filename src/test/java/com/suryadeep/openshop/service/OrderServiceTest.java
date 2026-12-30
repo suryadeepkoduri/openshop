@@ -225,7 +225,7 @@
         }
 
         @Test
-        void testDownloadInvoice() {
+        void testDownloadInvoice() throws Exception {
             User user = new User();
             user.setId(1L);
             Order order = new Order();
@@ -239,7 +239,14 @@
             byte[] invoice = orderService.downloadInvoice(1L);
 
             assertNotNull(invoice);
-            assertTrue(new String(invoice).contains("ORD-12345"));
+            assertTrue(invoice.length > 4);
+            assertEquals("%PDF", new String(invoice, 0, 4));
+            try (org.apache.pdfbox.pdmodel.PDDocument pdf =
+                         org.apache.pdfbox.Loader.loadPDF(invoice)) {
+                String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+                assertTrue(text.contains("ORD-12345"));
+                assertTrue(text.contains("INR 1000.00"));
+            }
         }
     
         @Test

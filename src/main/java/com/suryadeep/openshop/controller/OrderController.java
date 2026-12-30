@@ -123,9 +123,9 @@ public class OrderController {
         @PathVariable Long orderId){
         log.info("Downloading invoice for order with ID: {}", orderId);
         HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8));
+        headers.setContentType(MediaType.APPLICATION_PDF);
         headers.setContentDisposition(ContentDisposition.attachment()
-                .filename("order-" + orderId + "-invoice.txt")
+                .filename("order-" + orderId + "-invoice.pdf")
                 .build());
         return new ResponseEntity<>(orderService.downloadInvoice(orderId), headers, HttpStatus.OK);
     }

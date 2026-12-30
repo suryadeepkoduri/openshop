@@ -13,6 +13,7 @@ import com.suryadeep.openshop.repository.VariantRepository;
 import com.suryadeep.openshop.service.OrderService;
 import com.suryadeep.openshop.service.UserService;
 import com.suryadeep.openshop.util.PaginationUtils;
+import com.suryadeep.openshop.util.PdfInvoiceGenerator;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -23,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -293,9 +293,7 @@ public class OrderServiceImpl implements OrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
         assertOrderOwner(order, currentUser, "access");
-        String invoiceText = "Invoice for Order #: " + order.getOrderNumber() + "\n"
-                + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
-        return invoiceText.getBytes(StandardCharsets.UTF_8);
+        return PdfInvoiceGenerator.generate(order);
     }
 
     private Variant lockVariant(Variant variant) {

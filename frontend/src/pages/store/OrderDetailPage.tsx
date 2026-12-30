@@ -77,7 +77,7 @@ export function OrderDetailPage() {
               try {
                 await downloadAsFile(
                   `/api/orders/${order.id}/invoice`,
-                  `order-${order.id}-invoice.txt`,
+                  `order-${order.id}-invoice.pdf`,
                 )
               } catch {
                 toast.error('Could not download invoice')

@@ -243,4 +243,20 @@ class ProductServiceTest {
         assertThrows(IllegalArgumentException.class, () -> productService.findAllPaginated(-1, 10));
         verifyNoInteractions(productRepository);
     }
+
+    @Test
+    void testDeleteProductRemovesOrphanedImages() {
+        Product product = new Product();
+        product.setId(1L);
+        com.suryadeep.openshop.entity.Image image = new com.suryadeep.openshop.entity.Image();
+        image.setId(5L);
+        product.setImages(new java.util.ArrayList<>(List.of(image)));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        productService.deleteProduct(1L);
+
+        verify(productRepository, times(1)).delete(product);
+        verify(productRepository, times(1)).flush();
+        verify(imageRepository, times(1)).deleteAll(List.of(image));
+    }
 }

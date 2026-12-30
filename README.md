@@ -7,7 +7,7 @@ OpenShop is a RESTful e-commerce API built with Spring Boot. It provides endpoin
 - User authentication with JWT
 - Product and category management
 - Shopping cart functionality
-- Order processing
+- Order processing with stock management and PDF invoices
 - Admin-specific endpoints
 - Enhanced logging with MDC (Mapped Diagnostic Context)
 

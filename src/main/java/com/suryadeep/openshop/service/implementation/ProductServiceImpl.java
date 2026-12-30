@@ -218,7 +218,14 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(ProductNotFoundException::new);
             log.debug("Found product to delete: {}", product.getName());
 
+            List<Image> images = product.getImages() == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(product.getImages());
             productRepository.delete(product);
+            productRepository.flush();
+            if (!images.isEmpty()) {
+                imageRepository.deleteAll(images);
+            }
             log.info("Successfully deleted product with ID: {}", productId);
         } catch (ProductNotFoundException e) {
             log.error("Failed to delete product. Product with ID {} not found", productId);
