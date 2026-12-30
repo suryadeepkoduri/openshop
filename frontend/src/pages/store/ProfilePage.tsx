@@ -87,7 +87,7 @@ export function ProfilePage() {
       queryClient.invalidateQueries({ queryKey: ['addresses'] })
       toast.success(editingAddress ? 'Address updated' : 'Address added')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const deleteAddressMutation = useMutation({
@@ -96,7 +96,7 @@ export function ProfilePage() {
       queryClient.invalidateQueries({ queryKey: ['addresses'] })
       toast.success('Address deleted')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const openAddAddress = () => {

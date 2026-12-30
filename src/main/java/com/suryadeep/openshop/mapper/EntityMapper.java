@@ -14,6 +14,7 @@ public interface EntityMapper {
     // ===================== Product =====================
     @Mapping(target = "category.id", source = "categoryId")
     @Mapping(target = "images", ignore = true) // handled manually
+    @Mapping(target = "enabled", ignore = true) // handled explicitly in service
     Product toProductEntity(ProductRequest request);
 
     @Mapping(target = "categoryName", source = "category.name")

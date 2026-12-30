@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { getErrorMessage } from '@/lib/api'
 
 const emptyAddressForm = {
   addressLine: '',
@@ -30,6 +31,9 @@ export function CheckoutPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { items, total, isLoading: cartLoading } = useCart()
+  const tax = total * 0.05
+  const shipping = 150
+  const grandTotal = total + tax + shipping
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<string>(PAYMENT_METHODS[0])
@@ -52,7 +56,7 @@ export function CheckoutPage() {
       queryClient.invalidateQueries({ queryKey: ['addresses'] })
       toast.success('Address added')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const placeOrderMutation = useMutation({
@@ -63,7 +67,7 @@ export function CheckoutPage() {
       toast.success('Order placed successfully')
       navigate(`/orders/${order.id}`)
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const handleSubmitAddress = (e: React.FormEvent) => {
@@ -298,13 +302,17 @@ export function CheckoutPage() {
                   <span>{formatPrice(total)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Tax (5%)</span>
+                  <span>{formatPrice(tax)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Shipping</span>
-                  <span className="font-medium">Calculated by store</span>
+                  <span>{formatPrice(shipping)}</span>
                 </div>
                 <Separator />
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total</span>
-                  <span>{formatPrice(total)}</span>
+                  <span>{formatPrice(grandTotal)}</span>
                 </div>
                 <Button
                   className="w-full"

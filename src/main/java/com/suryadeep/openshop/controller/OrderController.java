@@ -12,7 +12,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -118,6 +121,11 @@ public class OrderController {
         @Parameter(description = "ID of the order to download invoice for", required = true) 
         @PathVariable Long orderId){
         log.info("Downloading invoice for order with ID: {}", orderId);
-        return ResponseEntity.ok(orderService.downloadInvoice(orderId));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8));
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("order-" + orderId + "-invoice.txt")
+                .build());
+        return new ResponseEntity<>(orderService.downloadInvoice(orderId), headers, HttpStatus.OK);
     }
 }

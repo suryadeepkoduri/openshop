@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronLeft, Download, MapPin, X } from 'lucide-react'
 import { cancelOrder, fetchOrder } from '@/services/api'
-import { downloadAsFile } from '@/lib/api'
+import { downloadAsFile, getErrorMessage } from '@/lib/api'
 import { formatDate, formatPrice } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -31,7 +31,7 @@ export function OrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['orders'] })
       toast.success('Order cancelled')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const order = query.data
@@ -77,7 +77,7 @@ export function OrderDetailPage() {
               try {
                 await downloadAsFile(
                   `/api/orders/${order.id}/invoice`,
-                  `order-${order.id}-invoice.pdf`,
+                  `order-${order.id}-invoice.txt`,
                 )
               } catch {
                 toast.error('Could not download invoice')
@@ -122,11 +122,16 @@ export function OrderDetailPage() {
                       {item.variant?.name ?? `Variant #${item.variant.id}`}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      Qty {item.quantity} × {formatPrice(item.price)}
+                      Qty {item.quantity} ×{' '}
+                      {formatPrice(
+                        item.quantity > 0
+                          ? Number(item.price) / item.quantity
+                          : Number(item.price),
+                      )}
                     </p>
                   </div>
                   <span className="font-semibold">
-                    {formatPrice(Number(item.price) * item.quantity)}
+                    {formatPrice(item.price)}
                   </span>
                 </div>
               ))}

@@ -5,7 +5,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   createProduct,
   deleteProduct,
-  fetchAllProducts,
+  fetchAllAdminProducts,
   fetchCategories,
   updateProduct,
 } from '@/services/api'
@@ -47,6 +47,7 @@ interface ProductForm {
   name: string
   description: string
   categoryId: string
+  enabled: boolean
   variants: VariantRequest[]
 }
 
@@ -56,6 +57,7 @@ const emptyForm: ProductForm = {
   name: '',
   description: '',
   categoryId: '',
+  enabled: true,
   variants: [{ ...emptyVariant }],
 }
 
@@ -67,7 +69,7 @@ export function AdminProductsPage() {
 
   const productsQuery = useQuery({
     queryKey: ['admin', 'all-products'],
-    queryFn: fetchAllProducts,
+    queryFn: fetchAllAdminProducts,
   })
   const categoriesQuery = useQuery({
     queryKey: ['categories'],
@@ -86,12 +88,14 @@ export function AdminProductsPage() {
             name: form.name,
             description: form.description,
             categoryId: form.categoryId ? Number(form.categoryId) : undefined,
+            enabled: form.enabled,
             variants: form.variants,
           })
         : createProduct({
             name: form.name,
             description: form.description,
             categoryId: form.categoryId ? Number(form.categoryId) : undefined,
+            enabled: form.enabled,
             variants: form.variants,
           }),
     onSuccess: () => {
@@ -110,7 +114,7 @@ export function AdminProductsPage() {
       invalidate()
       toast.success('Product deleted')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const openCreate = () => {
@@ -133,6 +137,7 @@ export function AdminProductsPage() {
             )!.id,
           )
         : '',
+      enabled: product.enabled,
       variants:
         product.variants?.map((v) => ({
           id: v.id,
@@ -298,6 +303,18 @@ export function AdminProductsPage() {
                   placeholder="Describe the product…"
                   rows={3}
                 />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  id="p-enabled"
+                  type="checkbox"
+                  className="size-4 rounded border-input"
+                  checked={form.enabled}
+                  onChange={(e) =>
+                    setForm({ ...form, enabled: e.target.checked })
+                  }
+                />
+                <Label htmlFor="p-enabled">Visible in store</Label>
               </div>
               <div className="space-y-2">
                 <Label>Category</Label>

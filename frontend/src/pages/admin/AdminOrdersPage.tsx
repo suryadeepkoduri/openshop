@@ -27,6 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getErrorMessage } from '@/lib/api'
 
 type Filter = 'ALL' | (typeof ORDER_STATUSES)[number]
 
@@ -51,7 +52,7 @@ export function AdminOrdersPage() {
       })
       toast.success('Order status updated')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   return (

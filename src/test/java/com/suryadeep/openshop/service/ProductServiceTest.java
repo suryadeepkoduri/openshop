@@ -174,14 +174,14 @@ class ProductServiceTest {
         List<Product> products = List.of(new Product(), new Product());
         Page<Product> productPage = new PageImpl<>(products);
 
-        when(productRepository.findAll(PageRequest.of(page, size))).thenReturn(productPage);
+        when(productRepository.findAllEnabled(PageRequest.of(page, size))).thenReturn(productPage);
         when(entityMapper.toProductResponse(any(Product.class))).thenReturn(new ProductResponse());
 
         Page<ProductResponse> productResponses = productService.findAllPaginated(page, size);
 
         assertNotNull(productResponses);
         assertEquals(2, productResponses.getTotalElements());
-        verify(productRepository, times(1)).findAll(PageRequest.of(page, size));
+        verify(productRepository, times(1)).findAllEnabled(PageRequest.of(page, size));
     }
 
     @Test
@@ -189,6 +189,7 @@ class ProductServiceTest {
         Long productId = 1L;
         Product product = new Product();
         product.setId(productId);
+        product.setEnabled(true);
 
         when(productRepository.findById(productId)).thenReturn(Optional.of(product));
         when(entityMapper.toProductResponse(any(Product.class))).thenReturn(new ProductResponse());

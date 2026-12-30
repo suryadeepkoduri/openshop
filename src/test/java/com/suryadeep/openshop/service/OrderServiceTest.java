@@ -9,6 +9,7 @@
     import com.suryadeep.openshop.repository.AddressRepository;
     import com.suryadeep.openshop.repository.CartRepository;
     import com.suryadeep.openshop.repository.OrderRepository;
+    import com.suryadeep.openshop.repository.VariantRepository;
     import com.suryadeep.openshop.service.implementation.OrderServiceImpl;
     import org.junit.jupiter.api.BeforeEach;
     import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@
 
         @Mock
         private OrderRepository orderRepository;
+
+        @Mock
+        private VariantRepository variantRepository;
 
         @Mock
         private OrderMapper orderMapper;

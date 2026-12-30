@@ -16,6 +16,7 @@ public class ProductRequest {
     @NotBlank
     private String name;
     private String description;
+    private Boolean enabled;
     @NotNull(message = "Category ID is required")
     private Long categoryId;
     private List<MultipartFile> images;

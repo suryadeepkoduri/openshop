@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
+import { getErrorMessage } from '@/lib/api'
 import {
   addCartItem,
   fetchAllProducts,
@@ -33,6 +34,7 @@ export function useCart() {
     queryKey: ['all-products'],
     queryFn: fetchAllProducts,
     staleTime: 5 * 60 * 1000,
+    enabled: !!token && (cartQuery.data?.cartItems?.length ?? 0) > 0,
   })
 
   const variantIndex = new Map<number, { product: Product; variant: Variant }>()
@@ -63,7 +65,7 @@ export function useCart() {
       invalidate()
       toast.success('Added to cart')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const updateMutation = useMutation({
@@ -85,7 +87,7 @@ export function useCart() {
       invalidate()
       toast.success('Removed from cart')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   return {

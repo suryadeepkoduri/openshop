@@ -8,6 +8,7 @@ import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import com.suryadeep.openshop.mapper.OrderMapper;
 import com.suryadeep.openshop.repository.CartRepository;
 import com.suryadeep.openshop.repository.OrderRepository;
+import com.suryadeep.openshop.repository.VariantRepository;
 import com.suryadeep.openshop.service.OrderService;
 import com.suryadeep.openshop.service.UserService;
 import lombok.AllArgsConstructor;
@@ -22,7 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @AllArgsConstructor
@@ -33,9 +38,22 @@ public class OrderServiceImpl implements OrderService {
     private final UserService userService;
     private final CartRepository cartRepository;
     private final OrderRepository orderRepository;
+    private final VariantRepository variantRepository;
     private final OrderMapper orderMapper;
 
     private static final String ORDER_NOT_FOUND_MSG = "Order with ID %s not found";
+
+    private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(OrderStatus.class);
+
+    static {
+        ALLOWED_TRANSITIONS.put(OrderStatus.PENDING, EnumSet.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.CONFIRMED, EnumSet.of(OrderStatus.PROCESSING, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.PROCESSING, EnumSet.of(OrderStatus.SHIPPED, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.SHIPPED, EnumSet.of(OrderStatus.DELIVERED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.DELIVERED, EnumSet.of(OrderStatus.REFUNDED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.CANCELLED, EnumSet.noneOf(OrderStatus.class));
+        ALLOWED_TRANSITIONS.put(OrderStatus.REFUNDED, EnumSet.noneOf(OrderStatus.class));
+    }
 
     @Override
     @CacheEvict(value = "orders", allEntries = true)
@@ -73,7 +91,17 @@ public class OrderServiceImpl implements OrderService {
                 throw new IllegalStateException("Cart item variant is missing. Cannot proceed with order creation.");
             }
 
-            BigDecimal itemPrice = cartItem.getVariant().getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            Variant variant = cartItem.getVariant();
+            if (variant.getStock() != null) {
+                if (variant.getStock() < cartItem.getQuantity()) {
+                    throw new IllegalStateException(
+                            String.format("Insufficient stock for variant %s", variant.getName()));
+                }
+                variant.setStock(variant.getStock() - cartItem.getQuantity());
+                variantRepository.save(variant);
+            }
+
+            BigDecimal itemPrice = variant.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
             orderItem.setPrice(itemPrice);
 
             totalItemPrice[0] = totalItemPrice[0].add(itemPrice);
@@ -169,6 +197,19 @@ public class OrderServiceImpl implements OrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
 
+        OrderStatus currentStatus = order.getStatus();
+        if (currentStatus == newStatus) {
+            return orderMapper.toResponse(order);
+        }
+        Set<OrderStatus> allowedNext = ALLOWED_TRANSITIONS.getOrDefault(currentStatus, EnumSet.noneOf(OrderStatus.class));
+        if (!allowedNext.contains(newStatus)) {
+            throw new IllegalStateException(
+                    String.format("Cannot change order status from %s to %s", currentStatus, newStatus));
+        }
+
+        if (newStatus == OrderStatus.CANCELLED) {
+            restoreStock(order);
+        }
         order.setStatus(newStatus);
         orderRepository.save(order);
 
@@ -185,15 +226,18 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with ID: " + orderId));
         assertOrderOwner(order, currentUser, "cancel");
 
-        if (OrderStatus.CANCELLED.equals(order.getStatus())) {
+        OrderStatus currentStatus = order.getStatus();
+        if (OrderStatus.CANCELLED.equals(currentStatus)) {
             log.warn("Order is already canceled.");
             throw new IllegalStateException("Order is already canceled.");
         }
-        if (OrderStatus.SHIPPED.equals(order.getStatus())) {
-            log.warn("Order is already shipped. Cannot cancel.");
-            throw new IllegalStateException("Order is already shipped. Cannot cancel.");
+        if (currentStatus == null || !EnumSet.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING)
+                .contains(currentStatus)) {
+            log.warn("Order with status {} cannot be canceled.", currentStatus);
+            throw new IllegalStateException("Order with status " + currentStatus + " cannot be canceled.");
         }
 
+        restoreStock(order);
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
 
@@ -204,7 +248,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public boolean verifyPayment(String paymentRefNo) {
         log.info("Verifying payment with reference number: {}", paymentRefNo);
-        return paymentRefNo != null && paymentRefNo.startsWith("TXN");
+        return paymentRefNo != null && paymentRefNo.toUpperCase().startsWith("TXN");
     }
 
     @Override
@@ -218,6 +262,19 @@ public class OrderServiceImpl implements OrderService {
         String invoiceText = "Invoice for Order #: " + order.getOrderNumber() + "\n"
                 + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
         return invoiceText.getBytes();
+    }
+
+    private void restoreStock(Order order) {
+        if (order.getOrderItems() == null) {
+            return;
+        }
+        for (OrderItem item : order.getOrderItems()) {
+            Variant variant = item.getVariant();
+            if (variant != null && variant.getStock() != null) {
+                variant.setStock(variant.getStock() + item.getQuantity());
+                variantRepository.save(variant);
+            }
+        }
     }
 
     private void assertOrderOwner(Order order, User user, String action) {

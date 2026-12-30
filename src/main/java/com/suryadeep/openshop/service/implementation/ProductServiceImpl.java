@@ -48,6 +48,7 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(() -> new CategoryNotFoundException(
                             String.format("Category with ID %s not found", productRequest.getCategoryId())));
             product.setCategory(category);
+            product.setEnabled(productRequest.getEnabled() == null || productRequest.getEnabled());
             log.debug("Associated product with category ID: {}", category.getId());
 
             if (productRequest.getVariants() != null) {
@@ -84,6 +85,9 @@ public class ProductServiceImpl implements ProductService {
 
             existingProduct.setName(productRequest.getName());
             existingProduct.setDescription(productRequest.getDescription());
+            if (productRequest.getEnabled() != null) {
+                existingProduct.setEnabled(productRequest.getEnabled());
+            }
             log.debug("Updated basic product information");
 
             Category category = categoryRepository.findById(productRequest.getCategoryId())
@@ -150,6 +154,9 @@ public class ProductServiceImpl implements ProductService {
         try {
             Product product = productRepository.findById(productId)
                     .orElseThrow(ProductNotFoundException::new);
+            if (!product.isEnabled()) {
+                throw new ProductNotFoundException();
+            }
             log.debug("Successfully retrieved product: {}", product.getName());
             return entityMapper.toProductResponse(product);
         } catch (ProductNotFoundException e) {
@@ -183,7 +190,7 @@ public class ProductServiceImpl implements ProductService {
     @Cacheable(value = "products", key = "'allProducts'")
     public List<ProductResponse> getAllProducts() {
         log.debug("Retrieving all products");
-        List<Product> products = productRepository.findAll();
+        List<Product> products = productRepository.findAllEnabled();
         List<ProductResponse> productResponses = new ArrayList<>();
         for (Product p : products) {
             productResponses.add(entityMapper.toProductResponse(p));
@@ -196,7 +203,7 @@ public class ProductServiceImpl implements ProductService {
     @Cacheable(value = "products", key = "'page_' + #page + '_size_' + #size")
     public Page<ProductResponse> findAllPaginated(int page, int size) {
         log.debug("Retrieving paginated products - page: {}, size: {}", page, size);
-        Page<ProductResponse> productResponses = productRepository.findAll(PageRequest.of(page, size))
+        Page<ProductResponse> productResponses = productRepository.findAllEnabled(PageRequest.of(page, size))
                 .map(entityMapper::toProductResponse);
         log.debug("Retrieved {} products (page {} of {})",
                 productResponses.getNumberOfElements(),
@@ -209,7 +216,7 @@ public class ProductServiceImpl implements ProductService {
     @Cacheable(value = "products", key = "'category_' + #categoryId")
     public List<ProductResponse> getProductsByCategory(Long categoryId) {
         log.debug("Retrieving products for category ID: {}", categoryId);
-        List<Product> products = productRepository.findAllByCategoryId(categoryId);
+        List<Product> products = productRepository.findAllEnabledByCategoryId(categoryId);
         List<ProductResponse> productResponses = new ArrayList<>();
         for (Product p : products) {
             productResponses.add(entityMapper.toProductResponse(p));
@@ -222,7 +229,7 @@ public class ProductServiceImpl implements ProductService {
     @Cacheable(value = "products", key = "'category_' + #categoryId + '_page_' + #page + '_size_' + #size")
     public Page<ProductResponse> findByCategoryPaginated(Long categoryId, int page, int size) {
         log.debug("Retrieving paginated products for category ID: {} - page: {}, size: {}", categoryId, page, size);
-        Page<ProductResponse> productResponses = productRepository.findAllByCategoryId(categoryId, PageRequest.of(page, size))
+        Page<ProductResponse> productResponses = productRepository.findAllEnabledByCategoryId(categoryId, PageRequest.of(page, size))
                 .map(entityMapper::toProductResponse);
         log.debug("Retrieved {} products for category ID: {} (page {} of {})",
                 productResponses.getNumberOfElements(),
@@ -230,5 +237,13 @@ public class ProductServiceImpl implements ProductService {
                 productResponses.getNumber() + 1,
                 productResponses.getTotalPages());
         return productResponses;
+    }
+
+    @Override
+    @Cacheable(value = "products", key = "'admin_page_' + #page + '_size_' + #size")
+    public Page<ProductResponse> findAllPaginatedForAdmin(int page, int size) {
+        log.debug("Retrieving paginated products for admin - page: {}, size: {}", page, size);
+        return productRepository.findAll(PageRequest.of(page, size))
+                .map(entityMapper::toProductResponse);
     }
 }

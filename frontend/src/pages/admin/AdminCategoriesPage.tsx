@@ -5,7 +5,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   createCategory,
   deleteCategory,
-  fetchAllProducts,
+  fetchAllAdminProducts,
   fetchCategories,
   updateCategory,
 } from '@/services/api'
@@ -46,7 +46,7 @@ export function AdminCategoriesPage() {
   })
   const productsQuery = useQuery({
     queryKey: ['admin', 'all-products'],
-    queryFn: fetchAllProducts,
+    queryFn: fetchAllAdminProducts,
   })
 
   const productCountByCategory = new Map<number, number>()
@@ -88,7 +88,7 @@ export function AdminCategoriesPage() {
       invalidate()
       toast.success('Category deleted')
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const openCreate = () => {

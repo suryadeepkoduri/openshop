@@ -4,7 +4,7 @@ import { ArrowRight, Package, ShoppingBag, Tags } from 'lucide-react'
 import {
   fetchAdminOrders,
   fetchAllAdminOrders,
-  fetchAllProducts,
+  fetchAllAdminProducts,
   fetchCategories,
 } from '@/services/api'
 import { formatPrice } from '@/lib/format'
@@ -43,7 +43,7 @@ function StatCard({
 export function AdminDashboard() {
   const productsQuery = useQuery({
     queryKey: ['admin', 'all-products'],
-    queryFn: fetchAllProducts,
+    queryFn: fetchAllAdminProducts,
   })
   const categoriesQuery = useQuery({
     queryKey: ['categories'],

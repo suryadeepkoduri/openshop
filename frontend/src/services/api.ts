@@ -119,6 +119,25 @@ export async function deleteAddress(addressId: number): Promise<void> {
 
 // ---- Admin ----
 
+export async function fetchAdminProducts(page = 0, size = 20) {
+  const res = await api.get<Page<Product>>('/api/admin/products', {
+    params: { page, size },
+  })
+  return res.data
+}
+
+export async function fetchAllAdminProducts(): Promise<Product[]> {
+  const products: Product[] = []
+  let page = 0
+  while (page < 20) {
+    const result = await fetchAdminProducts(page, 100)
+    products.push(...result.content)
+    if (result.last || result.content.length === 0) break
+    page += 1
+  }
+  return products
+}
+
 export async function createProduct(body: ProductRequest): Promise<Product> {
   const res = await api.post<Product>('/api/admin/products', body)
   return res.data
