@@ -4,19 +4,20 @@ import { useAuth } from '@/lib/auth'
 import { getErrorMessage } from '@/lib/api'
 import {
   addCartItem,
-  fetchAllProducts,
   fetchCart,
   removeCartItem,
   updateCartItem,
 } from '@/services/api'
-import type { Cart, Product, Variant } from '@/types'
+import type { Cart } from '@/types'
 
 export interface EnrichedCartItem {
   id: number
   variantId: number
   quantity: number
-  product?: Product
-  variant?: Variant
+  productId: number | null
+  productName: string | null
+  variantName: string | null
+  unitPrice: number
   lineTotal: number
 }
 
@@ -30,30 +31,16 @@ export function useCart() {
     enabled: !!token,
   })
 
-  const productsQuery = useQuery({
-    queryKey: ['all-products'],
-    queryFn: fetchAllProducts,
-    staleTime: 5 * 60 * 1000,
-    enabled: !!token && (cartQuery.data?.cartItems?.length ?? 0) > 0,
-  })
-
-  const variantIndex = new Map<number, { product: Product; variant: Variant }>()
-  for (const product of productsQuery.data ?? []) {
-    for (const variant of product.variants ?? []) {
-      variantIndex.set(variant.id, { product, variant })
-    }
-  }
-
-  const items: EnrichedCartItem[] = (cartQuery.data?.cartItems ?? []).map((item) => {
-    const entry = variantIndex.get(item.variantId)
-    const price = Number(entry?.variant.price ?? 0)
-    return {
-      ...item,
-      product: entry?.product,
-      variant: entry?.variant,
-      lineTotal: price * item.quantity,
-    }
-  })
+  const items: EnrichedCartItem[] = (cartQuery.data?.cartItems ?? []).map((item) => ({
+    id: item.id,
+    variantId: item.variantId,
+    quantity: item.quantity,
+    productId: item.productId,
+    productName: item.productName,
+    variantName: item.variantName,
+    unitPrice: Number(item.unitPrice ?? 0),
+    lineTotal: Number(item.lineTotal ?? 0),
+  }))
 
   const total = items.reduce((sum, item) => sum + item.lineTotal, 0)
 
@@ -79,6 +66,7 @@ export function useCart() {
       quantity: number
     }) => updateCartItem(cartItemId, { variantId, quantity }),
     onSuccess: () => invalidate(),
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const removeMutation = useMutation({
@@ -94,7 +82,7 @@ export function useCart() {
     cart: cartQuery.data,
     items,
     total,
-    isLoading: cartQuery.isLoading || productsQuery.isLoading,
+    isLoading: cartQuery.isLoading,
     addToCart: addMutation.mutate,
     updateItem: updateMutation.mutate,
     removeItem: removeMutation.mutate,

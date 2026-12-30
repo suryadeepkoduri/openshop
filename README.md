@@ -18,28 +18,35 @@ OpenShop is a RESTful e-commerce API built with Spring Boot. It provides endpoin
 - Java 21
 - Maven
 - MySQL
+- Node.js 22+ (for the frontend)
 
-### Installation
+### Configuration
 
-1. Clone the repository
-2. Configure your MySQL database in `application.properties`
-3. Run the application:
+The backend reads its configuration from environment variables. Copy `.env.example` and set:
+
+- `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
+- `JWT_SECRET_KEY` (Base64-encoded, at least 32 bytes)
+- `JWT_EXPIRATION_TIME` (milliseconds)
+- `ALLOWED_ORIGINS` (comma-separated frontend origins)
+
+### Backend
 
 ```bash
+export $(grep -v '^#' .env | xargs)
 mvn spring-boot:run
 ```
 
-## API Documentation
+Swagger UI is available at `http://localhost:8080/swagger-ui/index.html`.
 
-This project uses Swagger/OpenAPI for API documentation. Once the application is running, you can access the Swagger UI at:
+### Frontend
 
+```bash
+cd frontend
+npm install
+npm run dev
 ```
-http://localhost:8080/swagger-ui/index.html
-```
 
-For detailed information about the API documentation, please see the [Swagger Documentation Guide](docs/swagger-documentation.md).
-
-For information about the MDC implementation and usage, please see the [MDC Usage Guide](docs/mdc-usage.md).
+The Vite dev server proxies `/api` and `/actuator` to `http://localhost:8080`.
 
 ## Technologies Used
 
@@ -64,7 +71,5 @@ For information about the MDC implementation and usage, please see the [MDC Usag
 - `security`: Authentication and authorization
 - `filter`: Request filters including MDC filter
 - `util`: Utility classes including MDC utilities
+- `frontend`: React + Vite storefront and admin UI
 
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.

@@ -1,12 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Package, ShoppingBag, Tags } from 'lucide-react'
-import {
-  fetchAdminOrders,
-  fetchAllAdminOrders,
-  fetchAllAdminProducts,
-  fetchCategories,
-} from '@/services/api'
+import { fetchAdminOrders, fetchAdminStats } from '@/services/api'
 import { formatPrice } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -41,28 +36,15 @@ function StatCard({
 }
 
 export function AdminDashboard() {
-  const productsQuery = useQuery({
-    queryKey: ['admin', 'all-products'],
-    queryFn: fetchAllAdminProducts,
+  const statsQuery = useQuery({
+    queryKey: ['admin', 'stats'],
+    queryFn: fetchAdminStats,
   })
-  const categoriesQuery = useQuery({
-    queryKey: ['categories'],
-    queryFn: () => fetchCategories(0, 100),
-  })
-  const ordersQuery = useQuery({
-    queryKey: ['admin', 'all-orders'],
-    queryFn: fetchAllAdminOrders,
-  })
-
-  const revenue = (ordersQuery.data ?? []).reduce(
-    (sum, order) => sum + Number(order.totalPrice),
-    0,
-  )
-
   const recentOrdersQuery = useQuery({
     queryKey: ['admin', 'orders', 'recent'],
     queryFn: () => fetchAdminOrders(0, 5),
   })
+  const stats = statsQuery.data
 
   return (
     <div className="space-y-8">
@@ -76,25 +58,25 @@ export function AdminDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Products"
-          value={productsQuery.data?.length ?? '—'}
+          value={stats?.totalProducts ?? '—'}
           icon={Package}
           to="/admin/products"
         />
         <StatCard
           title="Categories"
-          value={categoriesQuery.data?.totalElements ?? '—'}
+          value={stats?.totalCategories ?? '—'}
           icon={Tags}
           to="/admin/categories"
         />
         <StatCard
           title="Total revenue"
-          value={ordersQuery.data ? formatPrice(revenue) : '—'}
+          value={stats ? formatPrice(Number(stats.totalRevenue)) : '—'}
           icon={ShoppingBag}
           to="/admin/orders"
         />
         <StatCard
           title="Total orders"
-          value={ordersQuery.data?.length ?? '—'}
+          value={stats?.totalOrders ?? '—'}
           icon={ShoppingBag}
           to="/admin/orders"
         />

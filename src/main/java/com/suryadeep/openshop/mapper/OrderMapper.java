@@ -17,6 +17,8 @@ public interface OrderMapper {
     @Mapping(target = "orderStatus", source = "status")
     @Mapping(target = "items", source = "orderItems")
     @Mapping(target = "totalShippingPrice", source = "shippingPrice")
+    @Mapping(target = "customerName", source = "user.name")
+    @Mapping(target = "customerEmail", source = "user.email")
     OrderResponse toResponse(Order order);
 
     @AfterMapping

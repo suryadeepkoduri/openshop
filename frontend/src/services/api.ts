@@ -119,6 +119,18 @@ export async function deleteAddress(addressId: number): Promise<void> {
 
 // ---- Admin ----
 
+export interface AdminStats {
+  totalProducts: number
+  totalCategories: number
+  totalOrders: number
+  totalRevenue: number
+}
+
+export async function fetchAdminStats(): Promise<AdminStats> {
+  const res = await api.get<AdminStats>('/api/admin/stats')
+  return res.data
+}
+
 export async function fetchAdminProducts(page = 0, size = 20) {
   const res = await api.get<Page<Product>>('/api/admin/products', {
     params: { page, size },

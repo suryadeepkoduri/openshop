@@ -15,18 +15,6 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-async function detectAdmin(token: string): Promise<boolean> {
-  try {
-    const res = await api.get('/api/admin/orders', {
-      params: { page: 0, size: 1 },
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    return res.status === 200
-  } catch {
-    return false
-  }
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem(TOKEN_KEY),
@@ -36,14 +24,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   const loadProfile = useCallback(async (t: string) => {
-    const [me, admin] = await Promise.allSettled([
-      api.get<User>('/api/users/me', { headers: { Authorization: `Bearer ${t}` } }),
-      detectAdmin(t),
-    ])
-    if (me.status === 'fulfilled') {
-      setUser(me.value.data)
+    try {
+      const me = await api.get<User>('/api/users/me', {
+        headers: { Authorization: `Bearer ${t}` },
+      })
+      setUser(me.data)
+      setIsAdmin((me.data.roles ?? []).includes('ADMIN'))
+    } catch {
+      setUser(null)
+      setIsAdmin(false)
     }
-    setIsAdmin(admin.status === 'fulfilled' && admin.value)
   }, [])
 
   useEffect(() => {

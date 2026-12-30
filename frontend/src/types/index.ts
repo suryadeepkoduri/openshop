@@ -2,6 +2,7 @@ export interface User {
   userId: number
   username: string
   email: string
+  roles: string[]
 }
 
 export interface LoginResponse {
@@ -36,6 +37,11 @@ export interface CartItem {
   id: number
   variantId: number
   quantity: number
+  productId: number | null
+  productName: string | null
+  variantName: string | null
+  unitPrice: number | null
+  lineTotal: number | null
 }
 
 export interface Cart {
@@ -74,6 +80,8 @@ export interface Order {
   trackingId: string | null
   courierName: string | null
   orderNotes: string | null
+  customerName?: string | null
+  customerEmail?: string | null
 }
 
 export interface Page<T> {

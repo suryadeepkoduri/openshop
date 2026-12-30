@@ -57,11 +57,11 @@ export function CartPage() {
             {items.map((item) => (
               <Card key={item.id}>
                 <CardContent className="flex gap-4 p-4">
-                  <Link to={`/products/${item.product?.id}`} className="shrink-0">
+                  <Link to={`/products/${item.productId ?? ''}`} className="shrink-0">
                     <ProductImage
-                      productId={item.product?.id ?? 0}
-                      name={item.product?.name ?? 'Product'}
-                      imageUrl={item.product?.imageUrls?.[0]}
+                      productId={item.productId ?? 0}
+                      name={item.productName ?? 'Product'}
+                      imageUrl={undefined}
                       className="size-24 rounded-lg"
                     />
                   </Link>
@@ -69,13 +69,13 @@ export function CartPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <Link
-                          to={`/products/${item.product?.id}`}
+                          to={`/products/${item.productId ?? ''}`}
                           className="font-semibold hover:underline"
                         >
-                          {item.product?.name ?? 'Unknown product'}
+                          {item.productName ?? 'Unknown product'}
                         </Link>
                         <p className="text-sm text-muted-foreground">
-                          {item.variant?.name ?? `Variant #${item.variantId}`}
+                          {item.variantName ?? `Variant #${item.variantId}`}
                         </p>
                       </div>
                       <Button

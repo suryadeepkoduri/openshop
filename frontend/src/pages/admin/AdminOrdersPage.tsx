@@ -6,9 +6,11 @@ import {
   fetchAdminOrdersByStatus,
   updateOrderStatus,
 } from '@/services/api'
+import { getErrorMessage } from '@/lib/api'
 import { formatDate, formatPrice } from '@/lib/format'
 import { ORDER_STATUSES } from '@/types'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   Select,
@@ -27,20 +29,31 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getErrorMessage } from '@/lib/api'
 
 type Filter = 'ALL' | (typeof ORDER_STATUSES)[number]
+
+const NEXT_STATUSES: Record<string, string[]> = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['PROCESSING', 'CANCELLED'],
+  PROCESSING: ['SHIPPED', 'CANCELLED'],
+  SHIPPED: ['DELIVERED'],
+  DELIVERED: ['REFUNDED'],
+  CANCELLED: [],
+  REFUNDED: [],
+}
 
 export function AdminOrdersPage() {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<Filter>('ALL')
+  const [page, setPage] = useState(0)
+  const pageSize = 20
 
   const ordersQuery = useQuery({
-    queryKey: ['admin', 'orders', filter, 0],
+    queryKey: ['admin', 'orders', filter, page],
     queryFn: () =>
       filter === 'ALL'
-        ? fetchAdminOrders(0, 50)
-        : fetchAdminOrdersByStatus(filter, 0, 50),
+        ? fetchAdminOrders(page, pageSize)
+        : fetchAdminOrdersByStatus(filter, page, pageSize),
   })
 
   const statusMutation = useMutation({
@@ -64,7 +77,13 @@ export function AdminOrdersPage() {
         </p>
       </div>
 
-      <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+      <Tabs
+        value={filter}
+        onValueChange={(value) => {
+          setFilter(value as Filter)
+          setPage(0)
+        }}
+      >
         <TabsList className="flex-wrap justify-start">
           <TabsTrigger value="ALL">All</TabsTrigger>
           {ORDER_STATUSES.map((status) => (
@@ -116,11 +135,10 @@ export function AdminOrdersPage() {
                       <TableCell>
                         <div>
                           <p className="font-medium">
-                            {order.shippingAddress?.addressLine}
+                            {order.customerName ?? 'Customer'}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {order.shippingAddress?.city},{' '}
-                            {order.shippingAddress?.state}
+                            {order.customerEmail ?? order.shippingAddress?.city}
                           </p>
                         </div>
                       </TableCell>
@@ -154,12 +172,13 @@ export function AdminOrdersPage() {
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {ORDER_STATUSES.map((status) => (
-                                <SelectItem key={status} value={status}>
-                                  {status[0] +
-                                    status.slice(1).toLowerCase()}
-                                </SelectItem>
-                              ))}
+                              {[order.orderStatus, ...(NEXT_STATUSES[order.orderStatus] ?? [])].map(
+                                (status) => (
+                                  <SelectItem key={status} value={status}>
+                                    {status[0] + status.slice(1).toLowerCase()}
+                                  </SelectItem>
+                                ),
+                              )}
                             </SelectContent>
                           </Select>
                         </div>
@@ -170,6 +189,29 @@ export function AdminOrdersPage() {
               </Table>
             </CardContent>
           </Card>
+        )}
+        {(ordersQuery.data?.totalPages ?? 0) > 1 && (
+          <div className="mt-6 flex items-center justify-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={ordersQuery.data?.first}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {page + 1} of {ordersQuery.data?.totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={ordersQuery.data?.last}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
         )}
       </div>
     </div>
