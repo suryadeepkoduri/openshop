@@ -2,6 +2,7 @@ package com.suryadeep.openshop.controller;
 
 import com.suryadeep.openshop.exception.CategoryNotFoundException;
 import com.suryadeep.openshop.exception.EmailAlreadyExistsException;
+import com.suryadeep.openshop.exception.InvalidRefreshTokenException;
 import com.suryadeep.openshop.exception.ProductNotFoundException;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import jakarta.persistence.EntityNotFoundException;
@@ -112,6 +113,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Object> handleIllegalState(IllegalStateException ex) {
         log.warn("Invalid operation: {}", ex.getMessage());
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<Object> handleInvalidRefreshToken(InvalidRefreshTokenException ex) {
+        log.warn("Invalid refresh token: {}", ex.getMessage());
+        return new ResponseEntity<>("Invalid or expired refresh token", HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(EmailAlreadyExistsException.class)

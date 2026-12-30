@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios'
 
 export const TOKEN_KEY = 'openshop_token'
+export const REFRESH_TOKEN_KEY = 'openshop_refresh_token'
 
 export const api = axios.create({
   baseURL: '/',
@@ -9,22 +10,74 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
-  if (token) {
+  if (token && !String(config.url).startsWith('/api/auth/')) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
 })
 
+let refreshPromise: Promise<string | null> | null = null
+
+async function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
+  if (!refreshToken) return null
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post<{ accessToken: string; refreshToken: string }>('/api/auth/refresh', {
+        refreshToken,
+      })
+      .then((res) => {
+        localStorage.setItem(TOKEN_KEY, res.data.accessToken)
+        localStorage.setItem(REFRESH_TOKEN_KEY, res.data.refreshToken)
+        return res.data.accessToken
+      })
+      .catch(() => {
+        localStorage.removeItem(TOKEN_KEY)
+        localStorage.removeItem(REFRESH_TOKEN_KEY)
+        return null
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const original = error.config as
+      | (NonNullable<typeof error.config> & { _retry?: boolean })
+      | undefined
     if (
       error.response?.status === 401 &&
-      !window.location.pathname.startsWith('/login') &&
-      !String(error.config?.url).startsWith('/api/auth/')
+      original &&
+      !original._retry &&
+      !String(original.url).startsWith('/api/auth/')
     ) {
-      localStorage.removeItem(TOKEN_KEY)
-      window.location.assign('/login')
+      original._retry = true
+      const nextToken = await refreshAccessToken()
+      if (nextToken) {
+        original.headers.Authorization = `Bearer ${nextToken}`
+        try {
+          return await api(original)
+        } catch (retryError) {
+          if (
+            axios.isAxiosError(retryError) &&
+            retryError.response?.status === 401
+          ) {
+            localStorage.removeItem(TOKEN_KEY)
+            localStorage.removeItem(REFRESH_TOKEN_KEY)
+            if (!window.location.pathname.startsWith('/login')) {
+              window.location.assign('/login')
+            }
+          }
+          throw retryError
+        }
+      }
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.assign('/login')
+      }
     }
     return Promise.reject(error)
   },

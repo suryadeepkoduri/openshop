@@ -8,6 +8,7 @@ export interface User {
 export interface LoginResponse {
   tokenType: string
   accessToken: string
+  refreshToken: string
 }
 
 export interface Category {

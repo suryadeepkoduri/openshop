@@ -4,7 +4,7 @@ OpenShop is a RESTful e-commerce API built with Spring Boot. It provides endpoin
 
 ## Features
 
-- User authentication with JWT
+- User authentication with JWT access tokens and rotating refresh tokens
 - Product and category management
 - Shopping cart functionality
 - Order processing with stock management and PDF invoices
@@ -27,6 +27,7 @@ The backend reads its configuration from environment variables. Copy `.env.examp
 - `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
 - `JWT_SECRET_KEY` (Base64-encoded, at least 32 bytes)
 - `JWT_EXPIRATION_TIME` (milliseconds)
+- `JWT_REFRESH_EXPIRATION_TIME` (milliseconds, optional; defaults to 7 days)
 - `ALLOWED_ORIGINS` (comma-separated frontend origins)
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` (optional: seeds an initial admin account on startup if the email does not exist)
 

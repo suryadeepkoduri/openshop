@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import axios from 'axios'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, TOKEN_KEY } from '@/lib/api'
+import { api, REFRESH_TOKEN_KEY, TOKEN_KEY } from '@/lib/api'
 import type { User, UserRegisterRequest } from '@/types'
 
 interface AuthContextValue {
@@ -36,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         localStorage.removeItem(TOKEN_KEY)
+        localStorage.removeItem(REFRESH_TOKEN_KEY)
         setToken(null)
         queryClient.clear()
       }
@@ -54,13 +55,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const res = await api.post<{ accessToken: string }>('/api/auth/login', {
+      const res = await api.post<{
+        accessToken: string
+        refreshToken: string
+      }>('/api/auth/login', {
         email,
         password,
       })
       const nextToken = res.data.accessToken
       queryClient.clear()
       localStorage.setItem(TOKEN_KEY, nextToken)
+      localStorage.setItem(REFRESH_TOKEN_KEY, res.data.refreshToken)
       setToken(nextToken)
       await loadProfile(nextToken)
     },
@@ -72,7 +77,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
+    if (refreshToken) {
+      void api
+        .post('/api/auth/logout', { refreshToken })
+        .catch(() => undefined)
+    }
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
     setToken(null)
     setUser(null)
     setIsAdmin(false)
