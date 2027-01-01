@@ -27,6 +27,24 @@ public class AdminProductController {
     private final ProductService productService;
 
     @Operation(
+        summary = "Get all products (admin)",
+        description = "Returns a paginated list of all products, including hidden ones (Admin only)"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Successfully retrieved products"),
+        @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated"),
+        @ApiResponse(responseCode = "403", description = "Forbidden - User not authorized as admin"),
+        @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    @GetMapping("")
+    public ResponseEntity<Object> getProducts(
+        @Parameter(description = "Page number (zero-based)") @RequestParam(defaultValue = "0") int page,
+        @Parameter(description = "Number of items per page") @RequestParam(defaultValue = "10") int size) {
+        log.info("Fetching all products for admin with page: {} and size: {}", page, size);
+        return ResponseEntity.ok(productService.findAllPaginatedForAdmin(page, size));
+    }
+
+    @Operation(
         summary = "Create new product",
         description = "Creates a new product with variants (Admin only)"
     )

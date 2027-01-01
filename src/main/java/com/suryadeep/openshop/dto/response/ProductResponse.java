@@ -12,6 +12,7 @@ public class ProductResponse {
     private String description;
     private List<String> imageUrls;     // Simplified response with URLs or names
     private boolean isEnabled;
+    private Long categoryId;
     private String categoryName;
     private List<VariantResponse> variants;
 }

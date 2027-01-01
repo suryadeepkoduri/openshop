@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -51,7 +52,7 @@ public class CartController {
     @PostMapping("/items")
     public ResponseEntity<Object> addCartItem(
         @Parameter(description = "Cart item details", required = true) 
-        @RequestBody CartItemRequest cartItemRequest) {
+        @Valid @RequestBody CartItemRequest cartItemRequest) {
         log.info("Adding item to cart: {}", cartItemRequest.getVariantId());
         return ResponseEntity.ok(cartService.addItemToCart(cartItemRequest));
     }
@@ -70,7 +71,7 @@ public class CartController {
     @PutMapping("/items/{cartItemId}")
     public ResponseEntity<Object> updateCartItem(
         @Parameter(description = "Updated cart item details", required = true) 
-        @RequestBody CartItemRequest cartItemRequest,
+        @Valid @RequestBody CartItemRequest cartItemRequest,
         @Parameter(description = "ID of the cart item to update", required = true) 
         @PathVariable Long cartItemId) {
         log.info("Updating cart item with ID: {}", cartItemId);

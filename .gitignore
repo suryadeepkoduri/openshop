@@ -5,6 +5,7 @@ target/
 !**/src/test/**/target/
 docs
 logs
+.env
 
 ### STS ###
 .apt_generated

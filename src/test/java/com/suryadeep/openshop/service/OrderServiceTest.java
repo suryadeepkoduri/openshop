@@ -9,6 +9,7 @@
     import com.suryadeep.openshop.repository.AddressRepository;
     import com.suryadeep.openshop.repository.CartRepository;
     import com.suryadeep.openshop.repository.OrderRepository;
+    import com.suryadeep.openshop.repository.VariantRepository;
     import com.suryadeep.openshop.service.implementation.OrderServiceImpl;
     import org.junit.jupiter.api.BeforeEach;
     import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@
 
         @Mock
         private OrderRepository orderRepository;
+
+        @Mock
+        private VariantRepository variantRepository;
 
         @Mock
         private OrderMapper orderMapper;
@@ -64,7 +68,7 @@
             cartItem.setVariant(variant); // Ensure the variant is not null
             cartItem.setQuantity(1); // Set quantity for the cart item
 
-            cart.setCartItems(Collections.singletonList(cartItem)); // Add cart item to cart
+            cart.setCartItems(new java.util.ArrayList<>(Collections.singletonList(cartItem))); // Add cart item to cart
             user.setCart(cart); // Assign the cart to the user
 
             OrderRequest orderRequest = new OrderRequest();
@@ -73,8 +77,9 @@
             orderRequest.setOrderNotes("Please deliver between 5-6 PM");
 
             Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
-            when(addressRepository.findById(1L)).thenReturn(Optional.of(address));
             when(orderRepository.save(any(Order.class))).thenReturn(new Order());
             when(orderMapper.toResponse(any(Order.class))).thenReturn(new OrderResponse());
 
@@ -102,10 +107,9 @@
             orderRequest.setShippingAddressId(999L); // Invalid ID
 
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
-            when(addressRepository.findById(999L)).thenReturn(Optional.empty());
 
             assertThrows(ResourceNotFoundException.class, () -> orderService.createOrder(orderRequest));
-            verify(addressRepository, times(1)).findById(anyLong());
+            verify(userService, times(1)).getCurrentAuthenticatedUser();
         }
 
         @Test
@@ -136,7 +140,11 @@
             cart.setCartItems(Collections.singletonList(cartItem));
             user.setCart(cart);
 
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
             OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
 
             when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
 
@@ -159,7 +167,11 @@
 
         @Test
         void testGetOrder() {
+            User user = new User();
+            user.setId(1L);
             Order order = new Order();
+            order.setUser(user);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
             when(orderMapper.toResponse(order)).thenReturn(new OrderResponse());
 
@@ -169,12 +181,28 @@
         }
 
         @Test
+        void testGetOrderAccessDeniedForOtherUser() {
+            User owner = new User();
+            owner.setId(1L);
+            User otherUser = new User();
+            otherUser.setId(2L);
+            Order order = new Order();
+            order.setUser(owner);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(otherUser);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> orderService.getOrder(1L));
+        }
+
+        @Test
         void testCancelOrder() {
             Order order = new Order();
             User user = new User();
             user.setId(1L);
             order.setUser(user);
             order.setStatus(OrderStatus.PENDING);
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
 
             String result = orderService.cancelOrder(1L);
@@ -197,16 +225,142 @@
         }
 
         @Test
-        void testDownloadInvoice() {
+        void testDownloadInvoice() throws Exception {
+            User user = new User();
+            user.setId(1L);
             Order order = new Order();
+            order.setUser(user);
             order.setOrderNumber("ORD-12345");
             order.setTotalPrice(BigDecimal.valueOf(1000));
             order.setCurrencyCode("INR");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
             when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
 
             byte[] invoice = orderService.downloadInvoice(1L);
 
             assertNotNull(invoice);
-            assertTrue(new String(invoice).contains("ORD-12345"));
+            assertTrue(invoice.length > 4);
+            assertEquals("%PDF", new String(invoice, 0, 4));
+            try (org.apache.pdfbox.pdmodel.PDDocument pdf =
+                         org.apache.pdfbox.Loader.loadPDF(invoice)) {
+                String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+                assertTrue(text.contains("ORD-12345"));
+                assertTrue(text.contains("INR 1000.00"));
+            }
         }
-    }
+    
+        @Test
+        void testCreateOrderDecrementsStockAndRejectsInsufficientStock() {
+            User user = new User();
+            Cart cart = new Cart();
+            Variant variant = new Variant();
+            variant.setId(5L);
+            variant.setName("Large");
+            variant.setPrice(BigDecimal.valueOf(100));
+            variant.setStock(2);
+            CartItem cartItem = new CartItem();
+            cartItem.setVariant(variant);
+            cartItem.setQuantity(1);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(cartItem)));
+            user.setCart(cart);
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
+            OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
+            orderRequest.setPaymentMethod("CARD");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+            when(variantRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(variant));
+            when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(orderMapper.toResponse(any(Order.class))).thenReturn(new OrderResponse());
+
+            orderService.createOrder(orderRequest);
+
+            assertEquals(1, variant.getStock());
+            verify(variantRepository, times(1)).save(variant);
+
+            CartItem tooMany = new CartItem();
+            tooMany.setVariant(variant);
+            tooMany.setQuantity(5);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(tooMany)));
+            assertThrows(IllegalStateException.class, () -> orderService.createOrder(orderRequest));
+        }
+
+        @Test
+        void testUpdateOrderStatusRejectsInvalidTransition() {
+            Order order = new Order();
+            order.setStatus(OrderStatus.SHIPPED);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(IllegalStateException.class,
+                    () -> orderService.updateOrderStatus(1L, OrderStatus.PENDING));
+        }
+
+        @Test
+        void testCancelOrderRestoresStock() {
+            User user = new User();
+            user.setId(1L);
+            Variant variant = new Variant();
+            variant.setStock(4);
+            OrderItem item = new OrderItem();
+            item.setVariant(variant);
+            item.setQuantity(2);
+            Order order = new Order();
+            order.setUser(user);
+            order.setStatus(OrderStatus.CONFIRMED);
+            order.setOrderItems(List.of(item));
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            orderService.cancelOrder(1L);
+
+            assertEquals(6, variant.getStock());
+            verify(variantRepository, times(1)).save(variant);
+        }
+
+        @Test
+        void testVerifyPaymentMatchesOrderReference() {
+            Order order = new Order();
+            order.setPaymentRefNo("txnORD-123");
+            order.setPaymentStatus(com.suryadeep.openshop.entity.enums.PaymentStatus.PENDING);
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            org.junit.jupiter.api.Assertions.assertTrue(orderService.verifyPayment(1L, "txnORD-123"));
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    com.suryadeep.openshop.entity.enums.PaymentStatus.PAID, order.getPaymentStatus());
+            org.junit.jupiter.api.Assertions.assertFalse(orderService.verifyPayment(1L, "txnWRONG"));
+        }
+
+        @Test
+        void testVerifyPaymentRejectsCancelledOrder() {
+            Order order = new Order();
+            order.setStatus(OrderStatus.CANCELLED);
+            order.setPaymentRefNo("txn123");
+            when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+            assertThrows(IllegalStateException.class, () -> orderService.verifyPayment(1L, "txn123"));
+            verify(orderRepository, never()).save(order);
+        }
+
+        @Test
+        void testCreateOrderRejectsNonPositiveQuantity() {
+            User user = new User();
+            Cart cart = new Cart();
+            Variant variant = new Variant();
+            variant.setPrice(BigDecimal.TEN);
+            CartItem item = new CartItem();
+            item.setVariant(variant);
+            item.setQuantity(0);
+            cart.setCartItems(new java.util.ArrayList<>(java.util.List.of(item)));
+            user.setCart(cart);
+            Address address = new Address();
+            address.setId(1L);
+            user.setAddresses(new java.util.ArrayList<>(java.util.List.of(address)));
+            OrderRequest orderRequest = new OrderRequest();
+            orderRequest.setShippingAddressId(1L);
+            orderRequest.setPaymentMethod("CARD");
+            when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+
+            assertThrows(IllegalStateException.class, () -> orderService.createOrder(orderRequest));
+        }
+}

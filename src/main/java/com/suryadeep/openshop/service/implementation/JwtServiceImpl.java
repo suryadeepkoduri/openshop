@@ -72,7 +72,7 @@ public class JwtServiceImpl implements JwtService {
                     .parseSignedClaims(token)
                     .getPayload();
         } catch (Exception e) {
-            log.error("Error parsing JWT token: {}", e.getMessage(), e);
+            log.debug("Error parsing JWT token: {}", e.getMessage());
             throw e;
         }
     }

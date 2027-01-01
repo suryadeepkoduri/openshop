@@ -1,7 +1,8 @@
 package com.suryadeep.openshop.controller;
 
 import com.suryadeep.openshop.dto.request.AddressRequest;
-import com.suryadeep.openshop.dto.request.UserRegisterRequest;
+import com.suryadeep.openshop.dto.request.UpdateProfileRequest;
+import jakarta.validation.Valid;
 import com.suryadeep.openshop.dto.response.AddressResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.service.UserService;
@@ -58,8 +59,8 @@ public class UserController {
     })
     @PutMapping("/me")
     public ResponseEntity<UserResponse> updateCurrentUser(
-        @Parameter(description = "Updated user information", required = true) 
-        @RequestBody UserRegisterRequest userRequest){
+        @Parameter(description = "Updated user information", required = true)
+        @Valid @RequestBody UpdateProfileRequest userRequest){
         log.info("Updating current user profile");
         return ResponseEntity.ok(userService.updateCurrentUser(userRequest));
     }
@@ -95,8 +96,8 @@ public class UserController {
     })
     @PostMapping("/me/addresses")
     public ResponseEntity<Object> addAddress(
-        @Parameter(description = "Address details", required = true) 
-        @RequestBody AddressRequest addressRequest) {
+        @Parameter(description = "Address details", required = true)
+        @Valid @RequestBody AddressRequest addressRequest) {
         log.info("Adding new address for the current user");
         return new ResponseEntity<>(userService.addAddress(addressRequest), HttpStatus.CREATED);
     }
@@ -119,8 +120,8 @@ public class UserController {
     public ResponseEntity<Object> updateUserAddress(
         @Parameter(description = "ID of the address to update", required = true) 
         @PathVariable Long id,
-        @Parameter(description = "Updated address details", required = true) 
-        @RequestBody AddressRequest addressRequest){
+        @Parameter(description = "Updated address details", required = true)
+        @Valid @RequestBody AddressRequest addressRequest){
         log.info("Updating address with ID: {}", id);
         return ResponseEntity.ok(userService.updateUserAddress(id,addressRequest));
     }

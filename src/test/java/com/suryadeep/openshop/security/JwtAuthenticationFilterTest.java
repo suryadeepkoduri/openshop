@@ -7,20 +7,22 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.*;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class JwtAuthenticationFilterTest {
@@ -32,9 +34,6 @@ class JwtAuthenticationFilterTest {
     private UserDetailsService userDetailsService;
 
     @Mock
-    private HandlerExceptionResolver handlerExceptionResolver;
-
-    @Mock
     private HttpServletRequest request;
 
     @Mock
@@ -42,9 +41,6 @@ class JwtAuthenticationFilterTest {
 
     @Mock
     private FilterChain filterChain;
-
-    @Captor
-    private ArgumentCaptor<Exception> exceptionCaptor;
 
     @InjectMocks
     private JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -68,7 +64,6 @@ class JwtAuthenticationFilterTest {
 
         verify(filterChain, times(1)).doFilter(request, response);
         verifyNoInteractions(jwtService, userDetailsService);
-        verifyNoInteractions(handlerExceptionResolver);
     }
 
     @Test
@@ -79,7 +74,6 @@ class JwtAuthenticationFilterTest {
 
         verify(filterChain, times(1)).doFilter(request, response);
         verifyNoInteractions(jwtService, userDetailsService);
-        verifyNoInteractions(handlerExceptionResolver);
     }
 
     @Test
@@ -110,7 +104,7 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void shouldHandleExceptionWhenTokenIsInvalid() throws Exception {
+    void shouldReturnUnauthorizedWhenTokenIsInvalid() throws Exception {
         String token = "invalidToken";
 
         when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
@@ -118,10 +112,9 @@ class JwtAuthenticationFilterTest {
 
         jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
 
-        verify(handlerExceptionResolver, times(1)).resolveException(eq(request), eq(response), isNull(), exceptionCaptor.capture());
+        verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         verifyNoInteractions(userDetailsService);
         verifyNoInteractions(filterChain);
-        assert exceptionCaptor.getValue().getMessage().equals("Invalid Token");
     }
 
     @Test
@@ -168,4 +161,22 @@ class JwtAuthenticationFilterTest {
         verifyNoInteractions(filterChain);
     }
 
+
+    @Test
+    void shouldPropagateDownstreamExceptionsInsteadOfReturning401() throws Exception {
+        String token = "validToken";
+        String userEmail = "test@example.com";
+        UserDetails userDetails = new User(userEmail, "password", Collections.emptyList());
+
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
+        when(jwtService.extractUsername(token)).thenReturn(userEmail);
+        when(userDetailsService.loadUserByUsername(userEmail)).thenReturn(userDetails);
+        when(jwtService.isTokenValid(token, userDetails)).thenReturn(true);
+        doThrow(new IllegalStateException("downstream failure"))
+                .when(filterChain).doFilter(request, response);
+
+        assertThrows(IllegalStateException.class,
+                () -> jwtAuthenticationFilter.doFilterInternal(request, response, filterChain));
+        verify(response, never()).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
 }

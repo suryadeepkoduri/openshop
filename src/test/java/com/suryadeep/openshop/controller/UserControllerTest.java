@@ -1,7 +1,7 @@
 package com.suryadeep.openshop.controller;
 
 import com.suryadeep.openshop.dto.request.AddressRequest;
-import com.suryadeep.openshop.dto.request.UserRegisterRequest;
+import com.suryadeep.openshop.dto.request.UpdateProfileRequest;
 import com.suryadeep.openshop.dto.response.AddressResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.service.UserService;
@@ -46,9 +46,9 @@ class UserControllerTest {
 
     @Test
     void testUpdateCurrentUser() {
-        UserRegisterRequest userRequest = new UserRegisterRequest();
+        UpdateProfileRequest userRequest = new UpdateProfileRequest();
         UserResponse userResponse = new UserResponse();
-        when(userService.updateCurrentUser(any(UserRegisterRequest.class))).thenReturn(userResponse);
+        when(userService.updateCurrentUser(any(UpdateProfileRequest.class))).thenReturn(userResponse);
 
         ResponseEntity<UserResponse> responseEntity = userController.updateCurrentUser(userRequest);
 

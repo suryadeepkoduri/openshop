@@ -10,9 +10,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,8 +44,8 @@ public class OrderController {
     })
     @PostMapping("")
     public ResponseEntity<Object> createOrder(
-        @Parameter(description = "Order details", required = true) 
-        @RequestBody OrderRequest orderRequest){
+        @Parameter(description = "Order details", required = true)
+        @Valid @RequestBody OrderRequest orderRequest){
         log.info("Creating new order for user with shipping address ID: {}", orderRequest.getShippingAddressId());
         return ResponseEntity.ok(orderService.createOrder(orderRequest));
     }
@@ -118,6 +122,11 @@ public class OrderController {
         @Parameter(description = "ID of the order to download invoice for", required = true) 
         @PathVariable Long orderId){
         log.info("Downloading invoice for order with ID: {}", orderId);
-        return ResponseEntity.ok(orderService.downloadInvoice(orderId));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("order-" + orderId + "-invoice.pdf")
+                .build());
+        return new ResponseEntity<>(orderService.downloadInvoice(orderId), headers, HttpStatus.OK);
     }
 }

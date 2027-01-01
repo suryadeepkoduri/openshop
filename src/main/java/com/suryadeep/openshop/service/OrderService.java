@@ -17,6 +17,6 @@ public interface OrderService {
     OrderResponse updateOrderStatus(Long orderId, OrderStatus newStatus); // Admin
     String cancelOrder(Long orderId);
 
-    boolean verifyPayment(String paymentRefNo);
+    boolean verifyPayment(Long orderId, String paymentRefNo);
     byte[] downloadInvoice(Long orderId);
 }

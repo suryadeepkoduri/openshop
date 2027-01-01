@@ -19,4 +19,5 @@ public interface ProductService {
 
     Page<ProductResponse> findAllPaginated(int page,int size);
     Page<ProductResponse> findByCategoryPaginated(Long categoryId, int page, int size);
+    Page<ProductResponse> findAllPaginatedForAdmin(int page, int size);
 }

@@ -22,6 +22,8 @@ public class OrderResponse {
     private String trackingId;
     private String courierName;
     private String orderNotes;
+    private String customerName;
+    private String customerEmail;
 
 
 }

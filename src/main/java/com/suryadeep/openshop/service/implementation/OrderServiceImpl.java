@@ -4,28 +4,33 @@ import com.suryadeep.openshop.dto.request.OrderRequest;
 import com.suryadeep.openshop.dto.response.OrderResponse;
 import com.suryadeep.openshop.entity.*;
 import com.suryadeep.openshop.entity.enums.OrderStatus;
+import com.suryadeep.openshop.entity.enums.PaymentStatus;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import com.suryadeep.openshop.mapper.OrderMapper;
-import com.suryadeep.openshop.repository.AddressRepository;
 import com.suryadeep.openshop.repository.CartRepository;
 import com.suryadeep.openshop.repository.OrderRepository;
+import com.suryadeep.openshop.repository.VariantRepository;
 import com.suryadeep.openshop.service.OrderService;
 import com.suryadeep.openshop.service.UserService;
+import com.suryadeep.openshop.util.PaginationUtils;
+import com.suryadeep.openshop.util.PdfInvoiceGenerator;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @AllArgsConstructor
@@ -33,63 +38,100 @@ import java.util.stream.Collectors;
 @Transactional
 public class OrderServiceImpl implements OrderService {
 
-    private final UserService userService; 
+    private final UserService userService;
     private final CartRepository cartRepository;
     private final OrderRepository orderRepository;
+    private final VariantRepository variantRepository;
     private final OrderMapper orderMapper;
-    private final AddressRepository addressRepository;
 
     private static final String ORDER_NOT_FOUND_MSG = "Order with ID %s not found";
 
+    private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(OrderStatus.class);
+
+    static {
+        ALLOWED_TRANSITIONS.put(OrderStatus.PENDING, EnumSet.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.CONFIRMED, EnumSet.of(OrderStatus.PROCESSING, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.PROCESSING, EnumSet.of(OrderStatus.SHIPPED, OrderStatus.CANCELLED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.SHIPPED, EnumSet.of(OrderStatus.DELIVERED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.DELIVERED, EnumSet.of(OrderStatus.REFUNDED));
+        ALLOWED_TRANSITIONS.put(OrderStatus.CANCELLED, EnumSet.noneOf(OrderStatus.class));
+        ALLOWED_TRANSITIONS.put(OrderStatus.REFUNDED, EnumSet.noneOf(OrderStatus.class));
+    }
+
     @Override
-    @CacheEvict(value = "orders", key = "'user_' + #root.target.getCurrentUserId()")
+    @CacheEvict(value = "orders", allEntries = true)
     public OrderResponse createOrder(OrderRequest orderRequest) {
         log.info("Creating order for user with shipping address ID: {}", orderRequest.getShippingAddressId());
 
         User user = userService.getCurrentAuthenticatedUser();
         Cart cart = user.getCart();
-        if (cart == null || cart.getCartItems().isEmpty()) {
+        if (cart == null || cart.getCartItems() == null || cart.getCartItems().isEmpty()) {
             log.error("Cart is empty. Cannot create an order.");
             throw new IllegalStateException("Cart is empty. Cannot create an order.");
         }
+
+        Address shippingAddress = user.getAddresses().stream()
+                .filter(address -> address.getId() != null
+                        && address.getId().equals(orderRequest.getShippingAddressId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        String.format("Address with ID %s not found", orderRequest.getShippingAddressId())));
 
         Order order = new Order();
         order.setUser(user);
         order.setPaymentMethod(orderRequest.getPaymentMethod());
         order.setOrderNotes(orderRequest.getOrderNotes());
 
-        final BigDecimal[] totalItemPrice = {BigDecimal.ZERO};
-        order.setOrderItems(cart.getCartItems().stream().map(cartItem -> {
-            OrderItem orderItem = new OrderItem();
-            orderItem.setOrder(order);
-            orderItem.setVariant(cartItem.getVariant());
-            orderItem.setQuantity(cartItem.getQuantity());
-
-            if (cartItem.getVariant() == null) {
+        List<OrderItem> orderItems = new ArrayList<>();
+        BigDecimal totalItemPrice = BigDecimal.ZERO;
+        for (CartItem cartItem : cart.getCartItems()) {
+            Variant cartVariant = cartItem.getVariant();
+            if (cartVariant == null) {
                 log.error("Cart item variant is missing. Cannot proceed with order creation.");
                 throw new IllegalStateException("Cart item variant is missing. Cannot proceed with order creation.");
             }
+            if (cartItem.getQuantity() <= 0) {
+                throw new IllegalStateException("Cart item quantity must be greater than zero");
+            }
+            Variant variant = lockVariant(cartVariant);
+            if (variant.getPrice() == null) {
+                throw new IllegalStateException(
+                        String.format("Variant %s has no price configured", variant.getName()));
+            }
+            if (variant.getProduct() != null && !variant.getProduct().isEnabled()) {
+                throw new IllegalStateException(
+                        String.format("Variant %s is no longer available", variant.getName()));
+            }
+            if (variant.getStock() != null) {
+                if (variant.getStock() < cartItem.getQuantity()) {
+                    throw new IllegalStateException(
+                            String.format("Insufficient stock for variant %s", variant.getName()));
+                }
+                variant.setStock(variant.getStock() - cartItem.getQuantity());
+                variantRepository.save(variant);
+            }
 
-            BigDecimal itemPrice = cartItem.getVariant().getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            BigDecimal itemPrice = variant.getPrice().multiply(BigDecimal.valueOf(cartItem.getQuantity()));
+            OrderItem orderItem = new OrderItem();
+            orderItem.setOrder(order);
+            orderItem.setVariant(variant);
+            orderItem.setQuantity(cartItem.getQuantity());
             orderItem.setPrice(itemPrice);
+            orderItems.add(orderItem);
+            totalItemPrice = totalItemPrice.add(itemPrice);
+        }
+        order.setOrderItems(orderItems);
 
-            totalItemPrice[0] = totalItemPrice[0].add(itemPrice);
-            return orderItem;
-        }).toList());
-
-        BigDecimal taxAmount = totalItemPrice[0].multiply(BigDecimal.valueOf(0.05));
+        BigDecimal taxAmount = totalItemPrice.multiply(BigDecimal.valueOf(0.05));
         BigDecimal shippingPrice = BigDecimal.valueOf(150);
 
-        order.setTotalItemPrice(totalItemPrice[0]);
+        order.setTotalItemPrice(totalItemPrice);
         order.setTaxAmount(taxAmount);
         order.setShippingPrice(shippingPrice);
-        order.setTotalPrice(totalItemPrice[0].add(taxAmount).add(shippingPrice));
-        Address shippingAddress = addressRepository.findById(orderRequest.getShippingAddressId())
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("Address with ID %s not found", orderRequest.getShippingAddressId())));
+        order.setTotalPrice(totalItemPrice.add(taxAmount).add(shippingPrice));
         order.setShippingAddress(shippingAddress);
 
         Order savedOrder = orderRepository.save(order);
-        cart.setCartItems(new ArrayList<>(cart.getCartItems()));
         cart.getCartItems().clear();
         cartRepository.save(cart);
 
@@ -98,11 +140,13 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Cacheable(value = "orders", key = "#orderId")
+    @Cacheable(value = "orders", key = "'user_' + #root.target.getCurrentUserId() + '_order_' + #orderId")
     public OrderResponse getOrder(Long orderId) {
         log.info("Fetching order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format(String.format(ORDER_NOT_FOUND_MSG, orderId))));
+                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        assertOrderOwner(order, currentUser, "access");
         return orderMapper.toResponse(order);
     }
 
@@ -147,166 +191,152 @@ public class OrderServiceImpl implements OrderService {
     @Cacheable(value = "orders", key = "'status_' + #status + '_page_' + #page + '_size_' + #size")
     public Page<OrderResponse> getOrdersByStatus(OrderStatus status, int page, int size) {
         log.info("Fetching orders with status: {}, page: {}, and size: {}", status, page, size);
-        return orderRepository.findByStatus(status, Pageable.ofSize(size).withPage(page)).map(orderMapper::toResponse);
+        return orderRepository.findByStatus(status, PaginationUtils.pageRequest(page, size)).map(orderMapper::toResponse);
     }
 
     @Override
     @Cacheable(value = "orders", key = "'all_page_' + #page + '_size_' + #size")
     public Page<OrderResponse> getOrders(int page, int size) {
         log.info("Fetching orders with page: {} and size: {}", page, size);
-        return orderRepository.findAll(Pageable.ofSize(size).withPage(page)).map(orderMapper::toResponse);
+        return orderRepository.findAll(PaginationUtils.pageRequest(page, size)).map(orderMapper::toResponse);
     }
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "orders", key = "#orderId"),
-        @CacheEvict(value = "orders", key = "'user_' + #root.target.getUserIdFromOrder(#orderId)"),
-        @CacheEvict(value = "orders", key = "'all_page_0_size_10'")
-        // We evict the status-specific caches in the method body
-    })
+    @CacheEvict(value = "orders", allEntries = true)
     public OrderResponse updateOrderStatus(Long orderId, OrderStatus newStatus) {
         log.info("Updating order status for order ID: {} to {}", orderId, newStatus);
+        if (newStatus == null) {
+            throw new IllegalArgumentException("Order status must not be null");
+        }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
-        if (!OrderStatus.contains(String.valueOf(newStatus))) {
-            log.error("Invalid order status: {}", newStatus);
-            throw new IllegalArgumentException("Invalid order status: " + newStatus);
+
+        OrderStatus currentStatus = order.getStatus();
+        if (currentStatus == newStatus) {
+            return orderMapper.toResponse(order);
+        }
+        Set<OrderStatus> allowedNext = ALLOWED_TRANSITIONS.getOrDefault(currentStatus, EnumSet.noneOf(OrderStatus.class));
+        if (!allowedNext.contains(newStatus)) {
+            throw new IllegalStateException(
+                    String.format("Cannot change order status from %s to %s", currentStatus, newStatus));
         }
 
-        // Store old status for cache eviction
-        OrderStatus oldStatus = order.getStatus();
-
+        if (newStatus == OrderStatus.CANCELLED) {
+            restoreStock(order);
+        }
+        if ((newStatus == OrderStatus.CANCELLED || newStatus == OrderStatus.REFUNDED)
+                && order.getPaymentStatus() == PaymentStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+        }
         order.setStatus(newStatus);
         orderRepository.save(order);
-
-        // Evict cache for old status if different from new status
-        if (oldStatus != null && !oldStatus.equals(newStatus)) {
-            log.debug("Order status changed from {} to {}. Evicting old status cache.", oldStatus, newStatus);
-            evictStatusCaches(oldStatus);
-
-            // Also evict user's status-specific order cache
-            Long userId = order.getUser().getId();
-            evictUserStatusCaches(userId, oldStatus);
-
-            // Evict cache for new status
-            evictStatusCaches(newStatus);
-            evictUserStatusCaches(userId, newStatus);
-        }
 
         log.info("Order status updated successfully for order ID: {}", orderId);
         return orderMapper.toResponse(order);
     }
 
     @Override
-    @Caching(evict = {
-        @CacheEvict(value = "orders", key = "#orderId"),
-        @CacheEvict(value = "orders", key = "'user_' + #root.target.getUserIdFromOrder(#orderId)"),
-        @CacheEvict(value = "orders", key = "'all_page_0_size_10'")
-        // We evict the status-specific caches in the method body
-    })
+    @CacheEvict(value = "orders", allEntries = true)
     public String cancelOrder(Long orderId) {
         log.info("Cancelling order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with ID: " + orderId));
-        if (OrderStatus.CANCELLED.equals(order.getStatus())) {
+        assertOrderOwner(order, currentUser, "cancel");
+
+        OrderStatus currentStatus = order.getStatus();
+        if (OrderStatus.CANCELLED.equals(currentStatus)) {
             log.warn("Order is already canceled.");
             throw new IllegalStateException("Order is already canceled.");
         }
-        if (OrderStatus.SHIPPED.equals(order.getStatus())) {
-            log.warn("Order is already shipped. Cannot cancel.");
-            throw new IllegalStateException("Order is already shipped. Cannot cancel.");
+        if (currentStatus == null || !EnumSet.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING)
+                .contains(currentStatus)) {
+            log.warn("Order with status {} cannot be canceled.", currentStatus);
+            throw new IllegalStateException("Order with status " + currentStatus + " cannot be canceled.");
         }
 
-        // Store old status for cache eviction
-        OrderStatus oldStatus = order.getStatus();
-
+        restoreStock(order);
         order.setStatus(OrderStatus.CANCELLED);
-        orderRepository.save(order);
-
-        // Evict cache for old status
-        if (oldStatus != null && !oldStatus.equals(OrderStatus.CANCELLED)) {
-            log.debug("Order status changed from {} to CANCELLED. Evicting old status cache.", oldStatus);
-            evictStatusCaches(oldStatus);
-
-            // Also evict user's status-specific order cache
-            Long userId = order.getUser().getId();
-            evictUserStatusCaches(userId, oldStatus);
-
-            // Evict cache for CANCELLED status
-            evictStatusCaches(OrderStatus.CANCELLED);
-            evictUserStatusCaches(userId, OrderStatus.CANCELLED);
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
         }
+        orderRepository.save(order);
 
         log.info("Order canceled successfully with ID: {}", orderId);
         return "Order canceled successfully!";
     }
 
     @Override
-    public boolean verifyPayment(String paymentRefNo) {
-        log.info("Verifying payment with reference number: {}", paymentRefNo);
-        return paymentRefNo != null && paymentRefNo.startsWith("TXN");
+    @CacheEvict(value = "orders", allEntries = true)
+    public boolean verifyPayment(Long orderId, String paymentRefNo) {
+        log.info("Verifying payment for order ID: {} with reference number: {}", orderId, paymentRefNo);
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
+            throw new IllegalStateException(
+                    String.format("Cannot verify payment for %s order", order.getStatus()));
+        }
+        boolean matches = paymentRefNo != null && order.getPaymentRefNo() != null
+                && order.getPaymentRefNo().equalsIgnoreCase(paymentRefNo);
+        if (matches && order.getPaymentStatus() != PaymentStatus.PAID) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+            orderRepository.save(order);
+        }
+        return matches;
     }
 
     @Override
-    @Cacheable(value = "orders", key = "'invoice_' + #orderId")
+    @Cacheable(value = "orders", key = "'user_' + #root.target.getCurrentUserId() + '_invoice_' + #orderId")
     public byte[] downloadInvoice(Long orderId) {
         log.info("Downloading invoice for order with ID: {}", orderId);
+        User currentUser = userService.getCurrentAuthenticatedUser();
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
-        String invoiceText = "Invoice for Order #: " + order.getOrderNumber() + "\n"
-                           + "Total: " + order.getTotalPrice() + " " + order.getCurrencyCode();
-        return invoiceText.getBytes();
+        assertOrderOwner(order, currentUser, "access");
+        return PdfInvoiceGenerator.generate(order);
+    }
+
+    private Variant lockVariant(Variant variant) {
+        if (variant.getId() == null) {
+            return variant;
+        }
+        return variantRepository.findByIdForUpdate(variant.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        String.format("Variant with ID %s not found", variant.getId())));
+    }
+
+    private void restoreStock(Order order) {
+        if (order.getOrderItems() == null) {
+            return;
+        }
+        for (OrderItem item : order.getOrderItems()) {
+            Variant itemVariant = item.getVariant();
+            if (itemVariant == null) {
+                continue;
+            }
+            Variant variant = lockVariant(itemVariant);
+            if (variant.getStock() != null) {
+                variant.setStock(variant.getStock() + item.getQuantity());
+                variantRepository.save(variant);
+            }
+        }
+    }
+
+    private void assertOrderOwner(Order order, User user, String action) {
+        if (order.getUser() == null || user == null || user.getId() == null
+                || !user.getId().equals(order.getUser().getId())) {
+            throw new AccessDeniedException("You are not allowed to " + action + " this order");
+        }
     }
 
     /**
      * Helper method to get the ID of the currently authenticated user.
      * Used for cache key generation.
-     * 
+     *
      * @return the ID of the currently authenticated user
      */
     public Long getCurrentUserId() {
         User user = userService.getCurrentAuthenticatedUser();
         return user.getId();
-    }
-
-    /**
-     * Helper method to get the user ID from an order.
-     * Used for cache key generation.
-     * 
-     * @param orderId the ID of the order
-     * @return the ID of the user who placed the order
-     */
-    public Long getUserIdFromOrder(Long orderId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format(ORDER_NOT_FOUND_MSG, orderId)));
-        return order.getUser().getId();
-    }
-
-    /**
-     * Helper method to evict caches related to a specific order status.
-     * This is used when an order's status changes.
-     * 
-     * @param status the order status whose caches should be evicted
-     */
-    @CacheEvict(value = "orders", key = "'status_' + #status + '_page_0_size_10'")
-    public void evictStatusCaches(OrderStatus status) {
-        log.debug("Evicting caches for order status: {}", status);
-        // This method is annotated with @CacheEvict to evict the basic status cache for the first page
-
-        // In a real-world scenario, you might want to be more sophisticated about which pages to evict
-        // For example, you could evict caches for multiple page sizes and page numbers
-    }
-
-    /**
-     * Helper method to evict user-specific caches related to a specific order status.
-     * This is used when an order's status changes.
-     * 
-     * @param userId the ID of the user whose status-specific caches should be evicted
-     * @param status the order status whose caches should be evicted
-     */
-    @CacheEvict(value = "orders", key = "'user_' + #userId + '_status_' + #status")
-    public void evictUserStatusCaches(Long userId, OrderStatus status) {
-        log.debug("Evicting user-specific caches for user ID: {} and order status: {}", userId, status);
-        // This method is annotated with @CacheEvict to evict the user's status-specific order cache
     }
 }

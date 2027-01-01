@@ -1,14 +1,15 @@
 package com.suryadeep.openshop.controller.authentication;
 
 import com.suryadeep.openshop.dto.request.LoginRequest;
+import com.suryadeep.openshop.dto.request.RefreshTokenRequest;
 import com.suryadeep.openshop.dto.request.UserRegisterRequest;
 import com.suryadeep.openshop.dto.response.LoginResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.entity.User;
-import com.suryadeep.openshop.exception.EmailAlreadyExistsException;
 import com.suryadeep.openshop.security.CustomUserDetails;
 import com.suryadeep.openshop.service.AuthenticationService;
 import com.suryadeep.openshop.service.JwtService;
+import com.suryadeep.openshop.service.RefreshTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -42,6 +43,7 @@ public class AuthController {
     private final AuthenticationService authenticationService;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     @Operation(
         summary = "Register a new user",
@@ -59,16 +61,9 @@ public class AuthController {
         @Parameter(description = "User registration details", required = true) 
         @Valid @RequestBody UserRegisterRequest registerRequest) {
         log.info("Received registration request for email: {}", registerRequest.getEmail());
-        try {
-            User registerUser = authenticationService.registerUser(registerRequest);
-            log.info("User successfully registered with email: {}", registerRequest.getEmail());
-            return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.fromUser(registerUser));
-        } catch (EmailAlreadyExistsException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Unexpected error during user registration for email: {}", registerRequest.getEmail(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("An unexpected error occurred");
-        }
+        User registerUser = authenticationService.registerUser(registerRequest);
+        log.info("User successfully registered with email: {}", registerRequest.getEmail());
+        return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.fromUser(registerUser));
     }
 
     @Operation(
@@ -88,27 +83,58 @@ public class AuthController {
         @Parameter(description = "Login credentials", required = true) 
         @Valid @RequestBody LoginRequest loginRequest) throws Exception {
         log.info("Login attempt for user: {}", loginRequest.getEmail());
-        try {
-            // AuthenticationManager handles UserNotFound, BadCredentials automatically
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(
-                            loginRequest.getEmail(),
-                            loginRequest.getPassword()
-                    )
-            );
+        // AuthenticationManager handles UserNotFound, BadCredentials automatically
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        loginRequest.getEmail(),
+                        loginRequest.getPassword()
+                )
+        );
 
-            // If authentication is successful, SecurityContext is updated
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
-            String jwtToken = jwtService.generateToken(userDetails);
+        // If authentication is successful, SecurityContext is updated
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        String jwtToken = jwtService.generateToken(userDetails);
+        String refreshToken = refreshTokenService.createRefreshToken(userDetails.getUsername());
 
-            log.info("User successfully authenticated: {}", loginRequest.getEmail());
-            return ResponseEntity.ok(new LoginResponse(jwtToken));
-        } catch (Exception e) {
-            log.warn("Authentication failed for user: {}", loginRequest.getEmail(), e);
-            throw e; // Re-throw to let Spring Security handle the response
-        }
+        log.info("User successfully authenticated: {}", loginRequest.getEmail());
+        return ResponseEntity.ok(new LoginResponse(jwtToken, refreshToken));
     }
 
+    @Operation(
+        summary = "Refresh access token",
+        description = "Exchanges a valid refresh token for a new access token and rotated refresh token"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Token refreshed successfully",
+                    content = @Content(mediaType = "application/json",
+                                      schema = @Schema(implementation = LoginResponse.class))),
+        @ApiResponse(responseCode = "400", description = "Invalid request - Missing refresh token"),
+        @ApiResponse(responseCode = "401", description = "Invalid or expired refresh token")
+    })
+    @PostMapping("/refresh")
+    public ResponseEntity<Object> refreshAccessToken(
+        @Parameter(description = "Refresh token", required = true)
+        @Valid @RequestBody RefreshTokenRequest request) {
+        RefreshTokenService.RefreshTokenRotation rotation =
+                refreshTokenService.rotateRefreshToken(request.getRefreshToken());
+        CustomUserDetails userDetails = new CustomUserDetails(rotation.user());
+        String jwtToken = jwtService.generateToken(userDetails);
+        return ResponseEntity.ok(new LoginResponse(jwtToken, rotation.refreshToken()));
+    }
 
+    @Operation(
+        summary = "Logout",
+        description = "Revokes the supplied refresh token, if present"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "204", description = "Logged out")
+    })
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+        if (request != null) {
+            refreshTokenService.revokeRefreshToken(request.getRefreshToken());
+        }
+        return ResponseEntity.noContent().build();
+    }
 }

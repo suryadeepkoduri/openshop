@@ -1,7 +1,7 @@
 package com.suryadeep.openshop.service.implementation;
 
 import com.suryadeep.openshop.dto.request.AddressRequest;
-import com.suryadeep.openshop.dto.request.UserRegisterRequest;
+import com.suryadeep.openshop.dto.request.UpdateProfileRequest;
 import com.suryadeep.openshop.dto.response.AddressResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.entity.Address;
@@ -32,6 +32,7 @@ public class UserServiceImpl implements UserService {
     private final EntityMapper entityMapper;
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "users", key = "#root.target.getCurrentAuthenticatedUserEmail()")
     public UserResponse getCurrentUser() {
         User user = getCurrentAuthenticatedUser();
@@ -42,7 +43,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     @CacheEvict(value = "users", key = "#root.target.getCurrentAuthenticatedUserEmail()")
-    public UserResponse updateCurrentUser(UserRegisterRequest userRequest) {
+    public UserResponse updateCurrentUser(UpdateProfileRequest userRequest) {
         User user = getCurrentAuthenticatedUser();
         log.info("Updating current user profile for user with ID: {}", user.getId());
         user.setName(userRequest.getUsername());
@@ -55,6 +56,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "users", key = "'addresses_' + #root.target.getCurrentAuthenticatedUserEmail()")
     public List<AddressResponse> getAddressess() {
         User user = getCurrentAuthenticatedUser();
@@ -117,15 +119,10 @@ public class UserServiceImpl implements UserService {
     }
 
     public User getCurrentAuthenticatedUser() {
-        UserDetails userDetails = (UserDetails) SecurityContextHolder.getContext()
-                .getAuthentication().getPrincipal();
-        if (userDetails == null) {
-            log.error("Principal cannot be null");
-            throw new IllegalStateException("Principal cannot be null");
-        }
+        UserDetails userDetails = getCurrentUserDetails();
         User user = userRepository.findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new EntityNotFoundException("User not found"));
-        log.info("Fetching current authenticated user with ID: {}", user.getId());
+        log.debug("Fetching current authenticated user with ID: {}", user.getId());
         return user;
     }
 
@@ -136,13 +133,16 @@ public class UserServiceImpl implements UserService {
      * @return the email of the currently authenticated user
      */
     public String getCurrentAuthenticatedUserEmail() {
-        UserDetails userDetails = (UserDetails) SecurityContextHolder.getContext()
-                .getAuthentication().getPrincipal();
-        if (userDetails == null) {
+        return getCurrentUserDetails().getUsername();
+    }
+
+    private UserDetails getCurrentUserDetails() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserDetails userDetails)) {
             log.error("Principal cannot be null");
             throw new IllegalStateException("Principal cannot be null");
         }
-        return userDetails.getUsername();
+        return userDetails;
     }
 
 }

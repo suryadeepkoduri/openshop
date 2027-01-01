@@ -3,12 +3,15 @@ package com.suryadeep.openshop.controller.authentication;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.suryadeep.openshop.controller.GlobalExceptionHandler;
 import com.suryadeep.openshop.dto.request.LoginRequest;
+import com.suryadeep.openshop.dto.request.RefreshTokenRequest;
 import com.suryadeep.openshop.dto.request.UserRegisterRequest;
 import com.suryadeep.openshop.entity.User;
 import com.suryadeep.openshop.exception.EmailAlreadyExistsException;
+import com.suryadeep.openshop.exception.InvalidRefreshTokenException;
 import com.suryadeep.openshop.security.CustomUserDetails;
 import com.suryadeep.openshop.service.AuthenticationService;
 import com.suryadeep.openshop.service.JwtService;
+import com.suryadeep.openshop.service.RefreshTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.*;
@@ -38,6 +41,9 @@ class AuthControllerTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
 
     @InjectMocks
     private AuthController authController;
@@ -92,7 +98,7 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(new ObjectMapper().writeValueAsString(registerRequest)))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
                 .andExpect(content().string("Email is already in use"));
     }
 
@@ -110,12 +116,59 @@ class AuthControllerTest {
         when(authenticationManager.authenticate(any())).thenReturn(authentication);
         when(authentication.getPrincipal()).thenReturn(userDetails);
         when(jwtService.generateToken(userDetails)).thenReturn("fake-jwt-token");
+        when(refreshTokenService.createRefreshToken("test@example.com")).thenReturn("fake-refresh-token");
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(new ObjectMapper().writeValueAsString(loginRequest)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").value("fake-jwt-token"));
+                .andExpect(jsonPath("$.accessToken").value("fake-jwt-token"))
+                .andExpect(jsonPath("$.refreshToken").value("fake-refresh-token"));
+    }
+
+    @Test
+    void testRefreshToken_Success() throws Exception {
+        RefreshTokenRequest request = new RefreshTokenRequest();
+        request.setRefreshToken("old-refresh-token");
+
+        when(refreshTokenService.rotateRefreshToken("old-refresh-token"))
+                .thenReturn(new RefreshTokenService.RefreshTokenRotation(user, "new-refresh-token"));
+        when(jwtService.generateToken(any(CustomUserDetails.class))).thenReturn("new-jwt-token");
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("new-jwt-token"))
+                .andExpect(jsonPath("$.refreshToken").value("new-refresh-token"));
+    }
+
+    @Test
+    void testRefreshToken_Invalid() throws Exception {
+        RefreshTokenRequest request = new RefreshTokenRequest();
+        request.setRefreshToken("bad-token");
+
+        when(refreshTokenService.rotateRefreshToken("bad-token"))
+                .thenThrow(new InvalidRefreshTokenException("Invalid or expired refresh token"));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().string("Invalid or expired refresh token"));
+    }
+
+    @Test
+    void testLogout_RevokesToken() throws Exception {
+        RefreshTokenRequest request = new RefreshTokenRequest();
+        request.setRefreshToken("refresh-token");
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsString(request)))
+                .andExpect(status().isNoContent());
+
+        verify(refreshTokenService, times(1)).revokeRefreshToken("refresh-token");
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.suryadeep.openshop.dto.response.CartResponse;
 import com.suryadeep.openshop.entity.Cart;
 import com.suryadeep.openshop.entity.CartItem;
 import com.suryadeep.openshop.entity.User;
+import com.suryadeep.openshop.entity.Product;
 import com.suryadeep.openshop.entity.Variant;
 import com.suryadeep.openshop.exception.ResourceNotFoundException;
 import com.suryadeep.openshop.mapper.EntityMapper;
@@ -202,5 +203,88 @@ class CartServiceTest {
         assertTrue(cart.getCartItems().isEmpty());
         verify(userService, times(1)).getCurrentAuthenticatedUser();
         verify(cartRepository, times(1)).save(any(Cart.class));
+    }
+
+    @Test
+    void testAddItemRejectsDisabledProduct() {
+        User user = new User();
+        user.setCart(new Cart());
+        Product product = new Product();
+        product.setEnabled(false);
+        Variant variant = new Variant();
+        variant.setId(5L);
+        variant.setProduct(product);
+
+        CartItemRequest request = new CartItemRequest();
+        request.setVariantId(5L);
+        request.setQuantity(1);
+
+        when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+        when(variantRepository.findById(5L)).thenReturn(Optional.of(variant));
+
+        assertThrows(ResourceNotFoundException.class, () -> cartService.addItemToCart(request));
+        verifyNoInteractions(cartItemRepository);
+    }
+
+    @Test
+    void testAddExistingItemIncrementsQuantity() {
+        User user = new User();
+        Cart cart = new Cart();
+        Variant variant = new Variant();
+        variant.setId(1L);
+        variant.setStock(10);
+        CartItem existing = new CartItem();
+        existing.setId(3L);
+        existing.setVariant(variant);
+        existing.setQuantity(2);
+        cart.setCartItems(new ArrayList<>(Collections.singletonList(existing)));
+        user.setCart(cart);
+
+        CartItemRequest request = new CartItemRequest();
+        request.setVariantId(1L);
+        request.setQuantity(3);
+
+        when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+        when(variantRepository.findById(1L)).thenReturn(Optional.of(variant));
+        when(cartItemRepository.save(any(CartItem.class))).thenReturn(existing);
+        when(entityMapper.toCartItemResponse(existing)).thenReturn(new CartItemResponse());
+
+        cartService.addItemToCart(request);
+
+        assertEquals(5, existing.getQuantity());
+        verify(cartItemRepository, times(1)).save(existing);
+        verify(cartRepository, never()).save(any(Cart.class));
+    }
+
+    @Test
+    void testUpdateItemSavesChangesAndRejectsUnknownItem() {
+        User user = new User();
+        Cart cart = new Cart();
+        Variant variant = new Variant();
+        variant.setStock(4);
+        CartItem item = new CartItem();
+        item.setId(1L);
+        item.setVariant(variant);
+        item.setQuantity(1);
+        cart.setCartItems(new ArrayList<>(Collections.singletonList(item)));
+        user.setCart(cart);
+
+        CartItemRequest request = new CartItemRequest();
+        request.setQuantity(2);
+
+        when(userService.getCurrentAuthenticatedUser()).thenReturn(user);
+        when(cartItemRepository.save(any(CartItem.class))).thenReturn(item);
+        when(cartRepository.save(any(Cart.class))).thenReturn(cart);
+        when(entityMapper.toCartItemResponse(any(CartItem.class))).thenReturn(new CartItemResponse());
+
+        cartService.updateItemInCart(request, 1L);
+
+        assertEquals(2, item.getQuantity());
+        verify(cartItemRepository, times(1)).save(item);
+
+        CartItemRequest tooHigh = new CartItemRequest();
+        tooHigh.setQuantity(9);
+        assertThrows(IllegalArgumentException.class, () -> cartService.updateItemInCart(tooHigh, 1L));
+        assertThrows(ResourceNotFoundException.class, () -> cartService.updateItemInCart(request, 99L));
     }
 }

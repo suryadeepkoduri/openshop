@@ -17,11 +17,17 @@ public interface OrderMapper {
     @Mapping(target = "orderStatus", source = "status")
     @Mapping(target = "items", source = "orderItems")
     @Mapping(target = "totalShippingPrice", source = "shippingPrice")
+    @Mapping(target = "customerName", source = "user.name")
+    @Mapping(target = "customerEmail", source = "user.email")
     OrderResponse toResponse(Order order);
 
     @AfterMapping
     default void setEnumStrings(@MappingTarget OrderResponse response, Order order) {
-        response.setOrderStatus(order.getStatus().name());
-        response.setPaymentStatus(order.getPaymentStatus().name());
+        if (order.getStatus() != null) {
+            response.setOrderStatus(order.getStatus().name());
+        }
+        if (order.getPaymentStatus() != null) {
+            response.setPaymentStatus(order.getPaymentStatus().name());
+        }
     }
 }

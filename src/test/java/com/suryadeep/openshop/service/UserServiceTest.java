@@ -1,7 +1,7 @@
 package com.suryadeep.openshop.service;
 
 import com.suryadeep.openshop.dto.request.AddressRequest;
-import com.suryadeep.openshop.dto.request.UserRegisterRequest;
+import com.suryadeep.openshop.dto.request.UpdateProfileRequest;
 import com.suryadeep.openshop.dto.response.AddressResponse;
 import com.suryadeep.openshop.dto.response.UserResponse;
 import com.suryadeep.openshop.entity.Address;
@@ -106,7 +106,7 @@ class UserServiceTest {
         mockUser.setName("John Doe");
         mockUser.setEmail("john.doe@example.com");
 
-        UserRegisterRequest userRequest = new UserRegisterRequest();
+        UpdateProfileRequest userRequest = new UpdateProfileRequest();
         userRequest.setUsername("Jane Doe");
 
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.of(mockUser));
